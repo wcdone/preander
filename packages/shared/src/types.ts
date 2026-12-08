@@ -3,11 +3,14 @@ import type { Status } from './status.js';
 
 /**
  * Контейнер — исходный JSON от Регистрации.
- * Полная схема не определена (TODO §12.1), поэтому тип открытый.
- * Известны обязательные поля: registration_id, schema_version.
+ * Реальная схема (подтверждена примером):
+ *   { reg_id: number, main: {…анкета…}, dbrain: { service_answer: {…} } }
+ * `main` → тело create, `dbrain.service_answer` → тело dbrain.
  */
 export interface Container {
-  registration_id: string;
+  reg_id: number;
+  main: Record<string, unknown>;
+  dbrain?: { service_answer?: unknown } | null;
   schema_version?: string;
   [key: string]: unknown;
 }
@@ -25,7 +28,7 @@ export interface TransformStep {
 /** Документ коллекции `requests`. */
 export interface RequestDoc {
   _id: ObjectId;
-  registration_id: string;
+  reg_id: number;
   container: Container;
   schema_version: string | null;
   status: Status;

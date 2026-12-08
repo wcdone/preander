@@ -4,7 +4,7 @@ import type { Container } from '@preander/shared';
 
 describe('runTransforms', () => {
   it('возвращает ok:true и по шагу на каждый зарегистрированный transform со status:ok', async () => {
-    const container: Container = { registration_id: 'reg-1', name: 'Иван' };
+    const container: Container = { reg_id: 1283863, main: { name: 'Иван' } };
     const res = await runTransforms(container, 1);
 
     expect(res.ok).toBe(true);

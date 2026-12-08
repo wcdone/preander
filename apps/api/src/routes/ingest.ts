@@ -35,9 +35,8 @@ export async function checkIngestAuth(req: {
 }
 
 /**
- * Валидация входного JSON (см. ТЗ §5).
- * Минимальная схема: обязательный registration_id, опциональный schema_version.
- * Полная схема контейнера — TODO §12.1.
+ * Валидация входного JSON (реальная схема контейнера).
+ * Обязательные: reg_id (number), main (object). dbrain опционален.
  */
 export function validateContainer(body: unknown): {
   ok: boolean;
@@ -48,10 +47,12 @@ export function validateContainer(body: unknown): {
     return { ok: false, code: 400, message: 'Invalid JSON body' };
   }
   const obj = body as Record<string, unknown>;
-  if (typeof obj.registration_id !== 'string' || obj.registration_id === '') {
-    return { ok: false, code: 422, message: 'registration_id is required' };
+  if (typeof obj.reg_id !== 'number' || !Number.isFinite(obj.reg_id)) {
+    return { ok: false, code: 422, message: 'reg_id is required (number)' };
   }
-  // schema_version обязателен по ТЗ: отсутствует -> 422 (решение явное, не legacy)
+  if (obj.main == null || typeof obj.main !== 'object' || Array.isArray(obj.main)) {
+    return { ok: false, code: 422, message: 'main is required (object)' };
+  }
   if (obj.schema_version !== undefined && typeof obj.schema_version !== 'string') {
     return { ok: false, code: 422, message: 'schema_version must be a string' };
   }
@@ -110,10 +111,10 @@ export async function registerIngestRoutes(app: FastifyInstance): Promise<void> 
       if (e?.code === 11000) {
         logger.warn('duplicate key race on ingest');
         const { collections } = await import('@preander/shared');
-        const regId = (req.body as Record<string, unknown>).registration_id as string;
+        const regId = (req.body as Record<string, unknown>).reg_id as number;
         const doc = await collections
           .requests()
-          .findOne({ registration_id: regId }, { projection: { _id: 1 } });
+          .findOne({ reg_id: regId }, { projection: { _id: 1 } });
         if (doc) {
           return reply
             .code(200)

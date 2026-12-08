@@ -12,7 +12,7 @@ export async function ensureIndexes(): Promise<void> {
   const users = db.collection('users');
 
   // Уникальный индекс идемпотентности приёма
-  await requests.createIndex({ registration_id: 1 }, { unique: true });
+  await requests.createIndex({ reg_id: 1 }, { unique: true });
   // Claim-запрос воркера: фильтр по статусу + lease
   await requests.createIndex({ status: 1, locked_at: 1 });
   // Сортировка списка (новые сверху)

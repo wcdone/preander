@@ -153,15 +153,12 @@ export async function registerCabinetRoutes(app: FastifyInstance): Promise<void>
     const existing = await collections.requests().findOne({ _id: new ObjectId(id) });
     if (!existing) return reply.code(404).send({ error: 'Not found' });
 
-    // registration_id — ключ идемпотентности, менять нельзя (§5).
-    const newRegId = (body.container as { registration_id?: unknown }).registration_id;
-    if (
-      newRegId !== undefined &&
-      newRegId !== existing.registration_id
-    ) {
+    // reg_id — ключ идемпотентности, менять нельзя (§5).
+    const newRegId = (body.container as { reg_id?: unknown }).reg_id;
+    if (newRegId !== undefined && newRegId !== existing.reg_id) {
       return reply
         .code(422)
-        .send({ error: 'registration_id is immutable' });
+        .send({ error: 'reg_id is immutable' });
     }
 
     const res = await updateRequestWithVersion(id, body.version, {

@@ -141,7 +141,7 @@ export default function ListPage() {
             <thead>
               <tr>
                 <th>ID</th>
-                <th>registration_id</th>
+                <th>reg_id</th>
                 <th>Статус</th>
                 <th>Создана</th>
                 <th>creditrequest_id</th>
@@ -166,7 +166,7 @@ export default function ListPage() {
                     <td className="mono">
                       <Link to={`/requests/${item._id}`}>{item._id}</Link>
                     </td>
-                    <td className="mono">{item.registration_id}</td>
+                    <td className="mono">{item.reg_id}</td>
                     <td>
                       <span className={`badge ${statusClass(item.status)}`}>{item.status}</span>
                     </td>

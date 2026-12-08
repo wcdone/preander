@@ -124,7 +124,7 @@ export default function DetailPage() {
     <div className="container">
       <div className="topbar">
         <div>
-          <h1>Заявка {request.registration_id}</h1>
+          <h1>Заявка {request.reg_id}</h1>
           <div className="subtitle mono">{request._id}</div>
         </div>
         <div className="topbar-actions">
@@ -148,8 +148,8 @@ export default function DetailPage() {
           <span className="k">ID</span>
           <span className="v mono">{request._id}</span>
 
-          <span className="k">registration_id</span>
-          <span className="v mono">{request.registration_id}</span>
+          <span className="k">reg_id</span>
+          <span className="v mono">{request.reg_id}</span>
 
           <span className="k">Статус</span>
           <span className="v">

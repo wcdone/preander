@@ -13,14 +13,14 @@ export async function ingestContainer(container: Container): Promise<{
   request_id: string;
 }> {
   const col = collections.requests();
-  const registration_id = container.registration_id;
+  const reg_id = container.reg_id;
   const now = new Date();
 
   const res = await col.findOneAndUpdate(
-    { registration_id },
+    { reg_id },
     {
       $setOnInsert: {
-        registration_id,
+        reg_id,
         container,
         schema_version: container.schema_version ?? null,
         status: Status.NEW,

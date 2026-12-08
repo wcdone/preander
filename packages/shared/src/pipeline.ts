@@ -30,24 +30,21 @@ interface SputnikDbrainResponse {
   responsedate?: string;
 }
 
-/** Разложение контейнера на тело create (TODO: реальный маппинг полей §12.1). */
+/** Разложение контейнера на тело create (реальная схема: create = main). */
 export function buildCreateBody(container: Container): Record<string, unknown> {
-  // Заглушка: отдаём контейнер без служебных полей регистрации.
-  const { registration_id, schema_version, ...body } = container;
-  return body;
+  return container.main;
 }
 
-/** Разложение на тело dbrain (маппинг из §8). TODO: точные поля §12.2. */
+/** Разложение на тело dbrain (реальная схема §8). */
 export function buildDbrainBody(
   container: Container,
   create: SputnikCreateResponse,
 ): Record<string, unknown> {
   return {
-    // TODO: reg_id — идентификатор регистрации; источник уточнить (§12.2).
-    reg_id: container.registration_id,
+    reg_id: container.reg_id,
     creditrequest_id: create.id,
     peoplemain_id: create.peopleMainId,
-    service_answer: {}, // TODO: схема сервиса dbrain (§12.2)
+    service_answer: container.dbrain?.service_answer ?? {},
   };
 }
 

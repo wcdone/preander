@@ -54,9 +54,11 @@ export interface TransformStep {
   duration_ms?: number | null;
 }
 
-/** Контейнер — исходный JSON от Регистрации. Схема открытая. */
+/** Контейнер — исходный JSON от Регистрации (реальная схема). */
 export interface Container {
-  registration_id?: string;
+  reg_id: number;
+  main: Record<string, unknown>;
+  dbrain?: { service_answer?: unknown } | null;
   schema_version?: string | null;
   [key: string]: unknown;
 }
@@ -64,7 +66,7 @@ export interface Container {
 /** Полный документ заявки. */
 export interface RequestDoc {
   _id: string;
-  registration_id: string;
+  reg_id: number;
   container: Container;
   schema_version: string | null;
   status: RequestStatus;
@@ -82,7 +84,7 @@ export interface RequestDoc {
 /** Строка в списке заявок. */
 export interface RequestListItem {
   _id: string;
-  registration_id: string;
+  reg_id: number;
   status: RequestStatus;
   created_at: string;
   creditrequest_id: number | null;
