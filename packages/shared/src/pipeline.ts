@@ -60,6 +60,13 @@ function extractErrors(body: unknown): string | null {
   return list.length > 0 ? list.join('; ') : null;
 }
 
+/** Дедуп: Спутник вернул «уже существует» (повторный create по клиенту). */
+export function isDuplicateError(body: unknown): boolean {
+  const text = extractErrors(body);
+  if (!text) return false;
+  return /уже существует|существует/i.test(text);
+}
+
 /**
  * Обработка одной заявки. Вызывается воркером после claim.
  * Lease гарантированно освобождается в finally (см. ТЗ §6).
@@ -139,9 +146,11 @@ export async function processRequest(requestId: ObjectId): Promise<void> {
     }
 
     // status:0 — ошибка валидации на стороне Спутника, dbrain не шлём.
+    // Отдельно выделяем дедуп («уже существует») — терминальный статус.
     if (createResponse.status === 0) {
+      const duplicate = isDuplicateError(createResponse);
       await updateRequest(requestId, {
-        status: Status.SPUTNIK_VALIDATION_ERROR,
+        status: duplicate ? Status.SPUTNIK_DUPLICATE : Status.SPUTNIK_VALIDATION_ERROR,
         creditrequest_id: null,
         peopleMainId: null,
         last_error: extractErrors(createResponse),

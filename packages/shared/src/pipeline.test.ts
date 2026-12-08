@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCreateBody, buildDbrainBody } from '@preander/shared';
+import { buildCreateBody, buildDbrainBody, isDuplicateError } from '@preander/shared';
 import type { Container } from '@preander/shared';
 
 const container: Container = {
@@ -48,5 +48,31 @@ describe('buildDbrainBody', () => {
       { status: 1, id: 2, peopleMainId: 3 },
     );
     expect(body.service_answer).toEqual({});
+  });
+});
+
+describe('isDuplicateError', () => {
+  it('детектит «Такой пользователь уже существует»', () => {
+    expect(
+      isDuplicateError({
+        status: 0,
+        id: null,
+        peopleMainId: null,
+        errors: [{ errortext: 'Такой пользователь уже существует' }],
+      }),
+    ).toBe(true);
+  });
+
+  it('не считает дублем обычную ошибку валидации', () => {
+    expect(
+      isDuplicateError({
+        status: 0,
+        errors: [{ errortext: 'Для поля midname допустимы только русские символы' }],
+      }),
+    ).toBe(false);
+  });
+
+  it('не считает дублем ответ без errors', () => {
+    expect(isDuplicateError({ status: 0, errors: null })).toBe(false);
   });
 });

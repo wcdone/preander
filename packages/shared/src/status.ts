@@ -13,6 +13,7 @@ export const Status = {
   ENRICHED: 'заявка обогащена',
   SPUTNIK_VALIDATION_ERROR: 'ошибка валидации спутник',
   SPUTNIK_TRANSFER_ERROR: 'ошибка передачи в спутник',
+  SPUTNIK_DUPLICATE: 'дубль в спутнике',
   REPREPARING: 'повторная подготовка',
 } as const;
 

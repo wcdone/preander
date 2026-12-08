@@ -10,6 +10,7 @@ export function statusClass(status: string): string {
     case 'ошибка подготовки':
     case 'ошибка валидации спутник':
     case 'ошибка передачи в спутник':
+    case 'дубль в спутнике':
       return 'status-error';
     case 'подготовка':
     case 'трансформация':
@@ -33,5 +34,6 @@ export const STATUS_ORDER: RequestStatus[] = [
   'заявка обогащена',
   'ошибка валидации спутник',
   'ошибка передачи в спутник',
+  'дубль в спутнике',
   'повторная подготовка',
 ];
