@@ -1,0 +1,52 @@
+version: "3.8"
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: preander
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "27017:27017"
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      - mongo
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+    depends_on:
+      - mongo
+    # Горизонтальное масштабирование: docker compose up --scale worker=3
+    deploy:
+      replicas: 1
+
+  cabinet:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.cabinet
+    restart: unless-stopped
+    ports:
+      - "${CABINET_PORT:-3001}:80"
+    depends_on:
+      - api
+
+volumes:
+  mongo-data:

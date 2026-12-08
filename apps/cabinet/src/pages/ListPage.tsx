@@ -1,0 +1,196 @@
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { api, ApiError } from '../api';
+import { useAuthStore } from '../auth';
+import { formatDate } from '../format';
+import { statusClass } from '../status';
+import { ALL_STATUSES } from '../types';
+import type { RequestListItem } from '../types';
+
+const LIMIT_OPTIONS = [10, 20, 50, 100];
+
+export default function ListPage() {
+  const logout = useAuthStore((s) => s.logout);
+
+  const [status, setStatus] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [sort, setSort] = useState<'asc' | 'desc'>('desc');
+  const [page, setPage] = useState(0);
+  const [limit, setLimit] = useState(20);
+  const [refreshSec, setRefreshSec] = useState(30);
+
+  const params = useMemo(
+    () => ({
+      status: status || undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      sort,
+      limit,
+      offset: page * limit,
+    }),
+    [status, dateFrom, dateTo, sort, limit, page],
+  );
+
+  const query = useQuery({
+    queryKey: ['requests', params],
+    queryFn: () => api.listRequests(params),
+    refetchInterval: refreshSec > 0 ? refreshSec * 1000 : false,
+  });
+
+  const total = query.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  function resetPage() {
+    setPage(0);
+  }
+
+  const data = query.data?.items ?? [];
+  const isLoading = query.isLoading && !query.data;
+  const isRefetching = query.isFetching && query.data;
+  const error = query.error;
+
+  return (
+    <div className="container">
+      <div className="topbar">
+        <div>
+          <h1>Кабинет менеджера</h1>
+          <div className="subtitle">Заявки</div>
+        </div>
+        <div className="topbar-actions">
+          <span className="muted" style={{ fontSize: 12 }}>
+            {isRefetching ? 'обновление…' : ''}
+          </span>
+          <button className="btn" onClick={logout}>
+            Выйти
+          </button>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="filters">
+          <div className="field">
+            <span className="label">Статус</span>
+            <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); resetPage(); }}>
+              <option value="">Все статусы</option>
+              {ALL_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <span className="label">Дата с</span>
+            <input className="input" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); resetPage(); }} />
+          </div>
+
+          <div className="field">
+            <span className="label">Дата по</span>
+            <input className="input" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); resetPage(); }} />
+          </div>
+
+          <div className="field">
+            <span className="label">Сортировка по дате</span>
+            <button
+              className="btn"
+              onClick={() => {
+                setSort((s) => (s === 'desc' ? 'asc' : 'desc'));
+                resetPage();
+              }}
+            >
+              {sort === 'desc' ? 'Сначала новые ↓' : 'Сначала старые ↑'}
+            </button>
+          </div>
+
+          <div className="field">
+            <span className="label">На странице</span>
+            <select className="select" value={limit} onChange={(e) => { setLimit(Number(e.target.value)); resetPage(); }}>
+              {LIMIT_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <span className="label">Автообновление, сек</span>
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step={1}
+              style={{ width: 90 }}
+              value={refreshSec}
+              onChange={(e) => setRefreshSec(Math.max(0, Number(e.target.value) || 0))}
+            />
+          </div>
+        </div>
+
+        {error && (
+          <div className="alert alert-error">
+            {error instanceof ApiError ? error.message : 'Не удалось загрузить заявки'}
+          </div>
+        )}
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>registration_id</th>
+                <th>Статус</th>
+                <th>Создана</th>
+                <th>creditrequest_id</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    Загрузка…
+                  </td>
+                </tr>
+              ) : data.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    Заявок не найдено
+                  </td>
+                </tr>
+              ) : (
+                data.map((item: RequestListItem) => (
+                  <tr key={item._id}>
+                    <td className="mono">
+                      <Link to={`/requests/${item._id}`}>{item._id}</Link>
+                    </td>
+                    <td className="mono">{item.registration_id}</td>
+                    <td>
+                      <span className={`badge ${statusClass(item.status)}`}>{item.status}</span>
+                    </td>
+                    <td className="nowrap">{formatDate(item.created_at)}</td>
+                    <td className="mono">{item.creditrequest_id ?? '—'}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="pagination">
+          <button className="btn" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+            ← Назад
+          </button>
+          <span>
+            Страница {page + 1} из {totalPages} · Всего: {total}
+          </span>
+          <button className="btn" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+            Вперёд →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

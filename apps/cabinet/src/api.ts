@@ -1,0 +1,112 @@
+import { useAuthStore } from './auth';
+import type {
+  Container,
+  ListParams,
+  LoginResponse,
+  LogsResponse,
+  RequestDoc,
+  RequestsListResponse,
+  ResendResponse,
+  UpdateContainerResponse,
+} from './types';
+
+const BASE_URL = '/api/cabinet';
+
+/** Ошибка API с HTTP-статусом (например, 401, 409). */
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = useAuthStore.getState().token;
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (options.body) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+  } catch (err) {
+    throw new ApiError(0, 'Сетевая ошибка: сервер недоступен');
+  }
+
+  // 401 → сброс токена и перенаправление на логин.
+  if (res.status === 401) {
+    useAuthStore.getState().logout();
+    throw new ApiError(401, 'Сессия истекла, выполните вход заново');
+  }
+
+  if (!res.ok) {
+    let message = res.statusText || `Ошибка ${res.status}`;
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* не JSON */
+    }
+    if (body && typeof body === 'object' && 'error' in body && typeof (body as { error: unknown }).error === 'string') {
+      message = (body as { error: string }).error;
+    }
+    throw new ApiError(res.status, message);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  login(login: string, password: string): Promise<LoginResponse> {
+    return request<LoginResponse>('/login', {
+      method: 'POST',
+      body: JSON.stringify({ login, password }),
+    });
+  },
+
+  listRequests(params: ListParams): Promise<RequestsListResponse> {
+    const q = new URLSearchParams();
+    if (params.status) q.set('status', params.status);
+    if (params.dateFrom) q.set('dateFrom', params.dateFrom);
+    if (params.dateTo) q.set('dateTo', params.dateTo);
+    if (params.limit !== undefined) q.set('limit', String(params.limit));
+    if (params.offset !== undefined) q.set('offset', String(params.offset));
+    if (params.sort) q.set('sort', params.sort);
+    const qs = q.toString();
+    return request<RequestsListResponse>(`/requests${qs ? `?${qs}` : ''}`);
+  },
+
+  getRequest(id: string): Promise<RequestDoc> {
+    return request<RequestDoc>(`/requests/${encodeURIComponent(id)}`);
+  },
+
+  getLogs(id: string): Promise<LogsResponse> {
+    return request<LogsResponse>(`/requests/${encodeURIComponent(id)}/logs`);
+  },
+
+  updateRequest(id: string, body: { version: number; container: Container }): Promise<UpdateContainerResponse> {
+    return request<UpdateContainerResponse>(`/requests/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+  },
+
+  resend(id: string): Promise<ResendResponse> {
+    return request<ResendResponse>(`/requests/${encodeURIComponent(id)}/resend`, {
+      method: 'POST',
+    });
+  },
+};

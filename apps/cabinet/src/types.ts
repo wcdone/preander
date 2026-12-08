@@ -1,0 +1,145 @@
+/**
+ * Типы REST API кабинета менеджера (см. ТЗ §12).
+ * Значения дат приходят из JSON как ISO-строки.
+ */
+
+/** Статусная модель заявки (русские строки). */
+export type RequestStatus =
+  | 'новая'
+  | 'подготовка'
+  | 'трансформация'
+  | 'ошибка трансформации'
+  | 'ошибка подготовки'
+  | 'отправка'
+  | 'заявка создана'
+  | 'заявка обогащена'
+  | 'ошибка валидации спутник'
+  | 'ошибка передачи в спутник'
+  | 'повторная подготовка';
+
+/** Все статусы (для фильтра-выпадающего списка). */
+export const ALL_STATUSES: RequestStatus[] = [
+  'новая',
+  'подготовка',
+  'трансформация',
+  'ошибка трансформации',
+  'ошибка подготовки',
+  'отправка',
+  'заявка создана',
+  'заявка обогащена',
+  'ошибка валидации спутник',
+  'ошибка передачи в спутник',
+  'повторная подготовка',
+];
+
+/** Статусы, из которых доступна кнопка «Отправить в спутник». */
+export const RESENDABLE_STATUSES: RequestStatus[] = [
+  'ошибка подготовки',
+  'ошибка трансформации',
+  'ошибка валидации спутник',
+  'ошибка передачи в спутник',
+];
+
+export function isResendable(status: string): boolean {
+  return (RESENDABLE_STATUSES as string[]).includes(status);
+}
+
+/** Шаг трансформации. */
+export interface TransformStep {
+  name: string;
+  status: 'ok' | 'error';
+  error?: string | null;
+  executed_at?: string | null;
+  attempt: number;
+  duration_ms?: number | null;
+}
+
+/** Контейнер — исходный JSON от Регистрации. Схема открытая. */
+export interface Container {
+  registration_id?: string;
+  schema_version?: string | null;
+  [key: string]: unknown;
+}
+
+/** Полный документ заявки. */
+export interface RequestDoc {
+  _id: string;
+  registration_id: string;
+  container: Container;
+  schema_version: string | null;
+  status: RequestStatus;
+  creditrequest_id: number | null;
+  peopleMainId: number | null;
+  locked_by: string | null;
+  locked_at: string | null;
+  attempt: number;
+  version: number;
+  transformation: TransformStep[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** Строка в списке заявок. */
+export interface RequestListItem {
+  _id: string;
+  registration_id: string;
+  status: RequestStatus;
+  created_at: string;
+  creditrequest_id: number | null;
+}
+
+/** Ответ GET /requests. */
+export interface RequestsListResponse {
+  items: RequestListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Запись лога обмена. */
+export interface LogItem {
+  _id: string;
+  request_id: string | null;
+  system: string;
+  step: string;
+  direction: string;
+  method: string;
+  url: string;
+  headers: Record<string, unknown>;
+  body: unknown;
+  http_code: number | null;
+  created_at: string;
+}
+
+/** Ответ GET /requests/:id/logs. */
+export interface LogsResponse {
+  items: LogItem[];
+}
+
+/** Ответ POST /login. */
+export interface LoginResponse {
+  token: string;
+  roles: string[];
+}
+
+/** Ответ PUT /requests/:id. */
+export interface UpdateContainerResponse {
+  ok: boolean;
+  version: number;
+}
+
+/** Ответ POST /requests/:id/resend. */
+export interface ResendResponse {
+  ok: boolean;
+  status: string;
+}
+
+/** Параметры списка заявок. */
+export interface ListParams {
+  status?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  limit?: number;
+  offset?: number;
+  sort?: 'asc' | 'desc';
+}
