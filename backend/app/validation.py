@@ -4,8 +4,7 @@
 Используется как шаг трансформации: при наличии ошибок конвейер падает в
 статус «ошибка трансформации» (повтор → по исчерпании попыток терминально).
 
-Имена полей взяты из документа Спутника. В контейнере Регистрации есть
-расхождения (address_type vs addrtype и др.) — см. README/docs и комментарии.
+Имена полей — как в контейнере Регистрации (address_type, region_short).
 """
 from __future__ import annotations
 
@@ -42,7 +41,8 @@ REQUIRED_MAIN: dict[str, str] = {
 WORKING_TYPEWORKS = {0, 1, 3, 5, 8}
 
 # --- Обязательные поля каждого элемента addresses ---
-ADDRESS_REQUIRED = ("index", "addrtype", "region_short", "region_name", "house")
+# address_type — как в контейнере Регистрации (в доке Спутника — addrtype).
+ADDRESS_REQUIRED = ("index", "address_type", "region_short", "region_name", "house")
 
 # --- Поля «работает» → обязательны ---
 WORK_FIELDS = ("placework", "occupation", "phonework")

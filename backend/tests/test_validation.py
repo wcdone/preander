@@ -34,8 +34,8 @@ def valid_main() -> dict:
         "addresses": [
             {
                 "index": "123456",
-                "addrtype": 0,
-                "region_short": "50",
+                "address_type": 0,
+                "region_short": 50,
                 "region_name": "Москва",
                 "house": "1",
             },
