@@ -33,17 +33,9 @@ REQUIRED_MAIN: dict[str, str] = {
     "consent_pko_agree": "bool",
 }
 
-# --- typework, при котором клиент считается «работающим» ---
-# 0 — постоянная полный день, 1 — постоянная неполный, 3 — работающий пенсионер,
-# 5 — ИП, 8 — самозанятый.
-WORKING_TYPEWORKS = {0, 1, 3, 5, 8}
-
 # --- Обязательные поля каждого элемента addresses ---
 # address_type — как в контейнере Регистрации (в доке Спутника — addrtype).
 ADDRESS_REQUIRED = ("index", "address_type", "region_short", "region_name", "house")
-
-# --- Поля «работает» → обязательны ---
-WORK_FIELDS = ("placework",)
 
 
 def _missing(v: Any) -> bool:
@@ -120,13 +112,7 @@ def validate_create_payload(main: Any) -> list[str]:
     if isinstance(typework, int) and not isinstance(typework, bool) and not (0 <= typework <= 9):
         errors.append("Некорректно заполнено поле typework (допустимо 0–9)")
 
-    # 7. Если работает — обязательны поля работы
-    if typework in WORKING_TYPEWORKS:
-        for wf in WORK_FIELDS:
-            if _missing(main.get(wf)):
-                errors.append(f"Не заполнено обязательное поле {wf}")
-
-    # 8. addresses — непустая коллекция, у каждого обязательные поля
+    # 7. addresses — непустая коллекция, у каждого обязательные поля
     addresses = main.get("addresses")
     if not isinstance(addresses, list) or len(addresses) == 0:
         errors.append("Не заполнена коллекция addresses")

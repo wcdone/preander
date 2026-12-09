@@ -105,20 +105,6 @@ def test_typework_range():
     assert any("typework" in e for e in validate_create_payload(m))
 
 
-def test_working_requires_work_fields():
-    m = valid_main()
-    m["typework"] = 0  # работает
-    del m["placework"]
-    assert any("placework" in e for e in validate_create_payload(m))
-
-
-def test_non_working_skips_work_fields():
-    m = valid_main()
-    m["typework"] = 7  # неработающий
-    del m["placework"]
-    assert not any("placework" in e for e in validate_create_payload(m))
-
-
 def test_addresses_required():
     m = valid_main()
     del m["addresses"]
