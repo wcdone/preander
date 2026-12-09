@@ -1,0 +1,19 @@
+groups:
+  - name: preander
+    rules:
+      - alert: PreanderQueueGrowing
+        expr: preander_queue_size > 5000
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Очередь заявок растёт"
+          description: "Заявок в ожидании обработки: {{ $value }}"
+      - alert: PreanderSputnikErrors
+        expr: preander_sputnik_error_total > 200
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки Спутника"
+          description: "Заявок в статусах ошибок Спутника: {{ $value }}"

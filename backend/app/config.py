@@ -71,6 +71,8 @@ class _Worker:
     send_max_attempts = _int("SEND_MAX_ATTEMPTS", 3)
     http_timeout_ms = _int("HTTP_TIMEOUT_MS", 30000)
     retry_delay_ms = _int("RETRY_DELAY_MS", 5000)
+    # Число заявок, обрабатываемых одним воркером параллельно.
+    concurrency = _int("WORKER_CONCURRENCY", 10)
 
 
 class _Cabinet:

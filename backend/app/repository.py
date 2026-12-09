@@ -115,3 +115,21 @@ async def update_request_with_version(
 
 async def write_log(entry: dict[str, Any]) -> None:
     await get_db()["logs"].insert_one({**entry, "created_at": _now()})
+
+
+async def cleanup_old_requests(retention_days: int) -> dict:
+    """Удаляет заявки старше retention_days (и их логи). Возвращает счётчик."""
+    if retention_days <= 0:
+        return {"deleted_requests": 0}
+    requests = get_db()["requests"]
+    logs = get_db()["logs"]
+    cutoff = _now() - timedelta(days=retention_days)
+
+    old = await requests.find({"created_at": {"$lt": cutoff}}, {"_id": 1}).to_list(None)
+    ids = [d["_id"] for d in old]
+
+    if ids:
+        await logs.delete_many({"request_id": {"$in": ids}})
+        res = await requests.delete_many({"_id": {"$in": ids}})
+        return {"deleted_requests": res.deleted_count}
+    return {"deleted_requests": 0}

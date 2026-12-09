@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import config
-from app.db import close_db, connect_db, get_db
+from app.db import close_db, connect_db
 from app.logger import logger
+from app.repository import cleanup_old_requests
 
 
 async def main() -> None:
@@ -24,27 +24,8 @@ async def main() -> None:
         return
 
     await connect_db()
-    db = get_db()
-    requests = db["requests"]
-    logs = db["logs"]
-    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(
-        days=config.retention_days
-    )
-
-    old = await requests.find({"created_at": {"$lt": cutoff}}, {"_id": 1}).to_list(None)
-    ids = [d["_id"] for d in old]
-
-    if ids:
-        await logs.delete_many({"request_id": {"$in": ids}})
-        res = await requests.delete_many({"_id": {"$in": ids}})
-        logger.info(
-            "Cleanup done",
-            deleted_requests=res.deleted_count,
-            deleted_logs="by request_id",
-        )
-    else:
-        logger.info("Nothing to clean")
-
+    res = await cleanup_old_requests(config.retention_days)
+    logger.info("Cleanup done", deleted_requests=res["deleted_requests"])
     await close_db()
 
 

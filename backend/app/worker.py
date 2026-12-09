@@ -19,19 +19,30 @@ def shutdown() -> None:
 
 
 async def tick() -> None:
-    """Забираем заявки до опустошения очереди (burst), затем спим."""
+    """Забираем заявки пачками по WORKER_CONCURRENCY и обрабатываем параллельно."""
     claimed = 0
     while True:
-        req = await claim_request(config.worker.worker_id, config.worker.lease_timeout_ms)
-        if req is None:
+        batch = []
+        for _ in range(config.worker.concurrency):
+            req = await claim_request(config.worker.worker_id, config.worker.lease_timeout_ms)
+            if req is None:
+                break
+            batch.append(req)
+
+        if not batch:
             break
-        claimed += 1
-        try:
-            await process_request(req["_id"])
-        except Exception as err:
-            logger.error(
-                "process_request failed", request_id=str(req["_id"]), err=str(err)
-            )
+
+        claimed += len(batch)
+        results = await asyncio.gather(
+            *(process_request(r["_id"]) for r in batch),
+            return_exceptions=True,
+        )
+        for req, res in zip(batch, results):
+            if isinstance(res, Exception):
+                logger.error(
+                    "process_request failed", request_id=str(req["_id"]), err=str(res)
+                )
+
     if claimed:
         logger.info("tick processed", claimed=claimed)
 
@@ -39,7 +50,11 @@ async def tick() -> None:
 async def main() -> None:
     await connect_db()
     await ensure_indexes()
-    logger.info("Worker started", worker_id=config.worker.worker_id)
+    logger.info(
+        "Worker started",
+        worker_id=config.worker.worker_id,
+        concurrency=config.worker.concurrency,
+    )
 
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

@@ -15,11 +15,13 @@ import bcrypt
 import jwt
 from bson import ObjectId
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST
 
 from ..config import config
 from ..db import close_db, connect_db, ensure_indexes, get_db
 from ..logger import logger
+from ..metrics import INGEST_TOTAL, refresh_status_gauges, render_metrics
 from ..models import validate_container
 from ..repository import ingest_container, update_request_with_version, write_log
 from ..statuses import Status, is_resendable, is_resettable
@@ -203,6 +205,7 @@ async def ingest(req: Request):
 
     created = res["created"]
     request_id = res["request_id"]
+    INGEST_TOTAL.labels(result="created" if created else "duplicate").inc()
 
     await write_log({
         "request_id": ObjectId(request_id),
@@ -225,6 +228,12 @@ async def ingest(req: Request):
 @app.get("/health")
 async def health():
     return {"ok": True, "service": "preander-api"}
+
+
+@app.get("/metrics")
+async def metrics():
+    await refresh_status_gauges()
+    return Response(content=render_metrics(), media_type=CONTENT_TYPE_LATEST)
 
 
 # ---------- Кабинет менеджера (ТЗ §7) ----------

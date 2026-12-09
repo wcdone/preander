@@ -17,6 +17,7 @@ dependencies = [
     "bcrypt>=4.1",
     "PyJWT>=2.8",
     "python-dotenv>=1.0",
+    "prometheus-client>=0.20",
 ]
 
 [project.optional-dependencies]

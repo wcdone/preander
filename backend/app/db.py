@@ -46,8 +46,17 @@ async def ensure_indexes() -> None:
     await requests.create_index([("status", 1), ("created_at", -1)])
 
     await logs.create_index([("request_id", 1), ("created_at", 1)])
-    await logs.create_index([("created_at", 1)])
 
     await users.create_index("login", unique=True)
+
+    # TTL-индексы для автоочистки (ТЗ §9). RETENTION_DAYS=0 — отключено.
+    if config.retention_days > 0:
+        ttl_seconds = config.retention_days * 86400
+        await requests.create_index(
+            [("created_at", 1)], expireAfterSeconds=ttl_seconds, name="ttl_created_at"
+        )
+        await logs.create_index(
+            [("created_at", 1)], expireAfterSeconds=ttl_seconds, name="ttl_created_at"
+        )
 
     logger.info("Indexes ensured")

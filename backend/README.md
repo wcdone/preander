@@ -37,16 +37,19 @@ app/
   logger.py      # логирование
   statuses.py    # статусная модель (паритет со status.ts)
   models.py      # pydantic-схемы + validate_container
-  db.py          # Motor, connect/close, ensure_indexes
-  repository.py  # ingest/claim/release/update/versioned-update/write_log
+  db.py          # Motor, connect/close, ensure_indexes (вкл. TTL)
+  repository.py  # ingest/claim/release/update/versioned-update/write_log/cleanup
   sputnik.py     # httpx + Basic auth + логирование + sanitize заголовков
   transforms.py  # реестр функций трансформации (noop + реестр)
   pipeline.py    # build_create/build_dbrain/process_request
-  api/main.py    # FastAPI: приём (/api/v1) + кабинет (/api/cabinet)
-  worker.py      # asyncio-цикл claim
+  metrics.py     # Prometheus-метрики
+  api/main.py    # FastAPI: приём (/api/v1) + кабинет (/api/cabinet) + /metrics
+  worker.py      # asyncio-цикл claim, параллельная обработка
 scripts/
   seed_user.py   # создание/обновление пользователя кабинета
   cleanup.py     # очистка старых заявок
+prometheus/
+  alerts.yml     # алерты (рост очереди, ошибки Спутника)
 tests/
 docker/
   Dockerfile.api / Dockerfile.worker
@@ -157,6 +160,10 @@ docker compose up -d --scale worker=3
 
 Кабинет в prod так же раздаётся сервисом `cabinet` на `:3001`.
 
+Воркер обрабатывает до `WORKER_CONCURRENCY` заявок параллельно (в одном
+процессе). При пиках поднимай либо `WORKER_CONCURRENCY`, либо число реплик
+(`--scale worker=N`).
+
 Перед prod обязательно задать в `.env.prod`: `INGEST_TOKEN`,
 `INGEST_IP_WHITELIST`, `SPUTNIK_USER/PASS`, `CABINET_JWT_SECRET`,
 `CABINET_IP_WHITELIST`.
@@ -193,15 +200,46 @@ docker compose exec api python scripts/seed_user.py manager1 <пароль> mana
 ## Очистка старых заявок
 
 Удаляет заявки старше `RETENTION_DAYS` дней (и их логи). `RETENTION_DAYS=0` —
-очистка отключена (ничего не делает).
+очистка отключена.
+
+Два механизма:
+1. **Автоматический (TTL-индексы).** При старте (`ensure_indexes`) на
+   `requests.created_at` и `logs.created_at` создаются TTL-индексы с
+   `expireAfterSeconds = RETENTION_DAYS * 86400` (если `RETENTION_DAYS > 0`).
+   Mongo сама удаляет старые документы фоновым процессом.
+2. **Ручной/по cron (`scripts/cleanup.py`)** — каскадное удаление:
+   сначала логи по `request_id`, затем сами заявки.
 
 ```bash
 # локально
 python scripts/cleanup.py
 
 # docker
-docker compose exec api python scripts/cleanup.py
+cd backend && docker compose exec api python scripts/cleanup.py
 ```
+
+Пример cron (раз в сутки, на хосте/виртуалке с доступом к Mongo):
+
+```cron
+0 3 * * * cd /path/to/backend && .venv/bin/python scripts/cleanup.py
+```
+
+## Метрики (Prometheus)
+
+API отдаёт метрики на `GET /metrics` (без auth):
+
+- `preander_ingest_total{result}` — счётчик приёма (`created`/`duplicate`);
+- `preander_queue_size` — заявок в очереди на обработку (`новая` + `повторная подготовка`);
+- `preander_requests_by_status{status}` — заявок по каждому статусу;
+- `preander_sputnik_error_total` — заявок в статусах ошибок Спутника
+  (`ошибка валидации/передачи`, `дубль`).
+
+Гейджи пересчитываются из Mongo при каждом scrape. Алерты — в
+[`prometheus/alerts.yml`](prometheus/alerts.yml) (рост очереди, ошибки Спутника).
+
+Для `uvicorn`/API метрики на том же порту (`:3000`), для воркера — счётчики
+обработки в логах. В проде `/metrics` обычно закрывают от внешних сетей
+(whitelist на уровне фаервола/nginx), Prometheus ходит по внутренней сети.
 
 ## Кабинет (React SPA)
 

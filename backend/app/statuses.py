@@ -53,3 +53,20 @@ def is_resendable(status: str) -> bool:
 
 def is_resettable(status: str) -> bool:
     return status in RESETTABLE_STATUSES
+
+
+# Все статусы (для перебора/метрик).
+ALL_STATUSES = [
+    Status.NEW,
+    Status.PREPARING,
+    Status.TRANSFORMING,
+    Status.TRANSFORM_ERROR,
+    Status.PREPARE_ERROR,
+    Status.SENDING,
+    Status.CREATED,
+    Status.ENRICHED,
+    Status.SPUTNIK_VALIDATION_ERROR,
+    Status.SPUTNIK_TRANSFER_ERROR,
+    Status.SPUTNIK_DUPLICATE,
+    Status.REPREPARING,
+]
