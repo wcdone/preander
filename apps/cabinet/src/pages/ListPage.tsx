@@ -7,6 +7,7 @@ import { formatDate } from '../format';
 import { statusClass } from '../status';
 import { ALL_STATUSES } from '../types';
 import type { RequestListItem } from '../types';
+import ContainerForm from './ContainerForm';
 
 const LIMIT_OPTIONS = [10, 20, 50, 100];
 
@@ -21,6 +22,7 @@ export default function ListPage() {
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(20);
   const [refreshSec, setRefreshSec] = useState(30);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const params = useMemo(
     () => ({
@@ -142,6 +144,17 @@ export default function ListPage() {
           </div>
         )}
 
+        {editingId && (
+          <ContainerForm
+            requestId={editingId}
+            onClose={() => setEditingId(null)}
+            onSaved={() => {
+              setEditingId(null);
+              query.refetch();
+            }}
+          />
+        )}
+
         <div className="table-wrap">
           <table>
             <thead>
@@ -151,18 +164,19 @@ export default function ListPage() {
                 <th>Статус</th>
                 <th>Создана</th>
                 <th>creditrequest_id</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="muted">
+                  <td colSpan={6} className="muted">
                     Загрузка…
                   </td>
                 </tr>
               ) : data.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="muted">
+                  <td colSpan={6} className="muted">
                     Заявок не найдено
                   </td>
                 </tr>
@@ -178,6 +192,11 @@ export default function ListPage() {
                     </td>
                     <td className="nowrap">{formatDate(item.created_at)}</td>
                     <td className="mono">{item.creditrequest_id ?? '—'}</td>
+                    <td>
+                      <button className="btn" onClick={() => setEditingId(item._id)}>
+                        Редактировать
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}

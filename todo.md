@@ -87,3 +87,13 @@
     `errors[].errortext` из ответов Спутника) уже пишется в `requests`, но в
     карточке заявки в `apps/cabinet` отдельным блоком не выводится — только в
     логе обмена. Добавить отображение в DetailPage.
+
+## Бэклог
+
+- **Форма редактирования адресов (addresses) в кабинете.** В визуальной форме
+  редактирования контейнера (`ContainerForm.tsx`) поля адресов сознательно не
+  выведены — добавлены только основные поля, вложенные объекты (lids,
+  pledge_auto, card, device_info) и коллекции (services, scans). Нужно вывести
+  коллекцию `addresses` (index, address_type, region_short, region_name,
+  region, area_*, city_*, place_*, street_*, house, house_guid, corpus,
+  building, flat) с add/remove, как это сделано для services/scans.

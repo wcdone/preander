@@ -6,6 +6,7 @@ import { formatDate, prettyJson } from '../format';
 import { statusClass } from '../status';
 import { isErrorStatus, isResendable, isResettable } from '../types';
 import type { Container, LogItem } from '../types';
+import ContainerForm from './ContainerForm';
 
 export default function DetailPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -36,6 +37,8 @@ export default function DetailPage() {
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetOk, setResetOk] = useState<string | null>(null);
+
+  const [editingContainer, setEditingContainer] = useState(false);
 
   const request = reqQuery.data;
 
@@ -155,6 +158,9 @@ export default function DetailPage() {
           <div className="subtitle mono">{request._id}</div>
         </div>
         <div className="topbar-actions">
+          <button className="btn" onClick={() => setEditingContainer(true)}>
+            Редактировать контейнер
+          </button>
           {resettable && (
             <button className="btn" onClick={handleReset} disabled={resetting}>
               {resetting ? 'Сброс…' : 'Сбросить'}
@@ -175,6 +181,14 @@ export default function DetailPage() {
       {resendOk && <div className="alert alert-success">{resendOk}</div>}
       {resetError && <div className="alert alert-error">{resetError}</div>}
       {resetOk && <div className="alert alert-success">{resetOk}</div>}
+
+      {editingContainer && (
+        <ContainerForm
+          requestId={id}
+          onClose={() => setEditingContainer(false)}
+          onSaved={() => setEditingContainer(false)}
+        />
+      )}
 
       <div className="panel">
         <h2>Основные поля</h2>

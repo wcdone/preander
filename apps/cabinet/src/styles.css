@@ -437,3 +437,102 @@ tbody tr:hover {
   padding: 10px 12px;
   background: var(--surface-2);
 }
+
+/* Модальное окно редактирования контейнера */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 16px;
+  z-index: 1000;
+  overflow-y: auto;
+}
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  width: 100%;
+  max-width: 1000px;
+}
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-header h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.modal-body {
+  padding: 20px;
+}
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+
+/* Форма контейнера */
+.form-section {
+  margin-bottom: 24px;
+}
+.form-section h3 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 16px;
+}
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.form-field .label {
+  margin-bottom: 0;
+}
+.form-field input,
+.form-field select {
+  width: 100%;
+}
+.form-field-checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.form-field-checkbox input {
+  width: auto;
+}
+/* Обязательное поле — красная рамка */
+.field-required input,
+.field-required select {
+  border-color: var(--danger);
+}
+.field-required input:focus,
+.field-required select:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px var(--danger-bg);
+}
+.collection-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: var(--surface-2);
+}
+.collection-item .form-grid {
+  margin-bottom: 8px;
+}
