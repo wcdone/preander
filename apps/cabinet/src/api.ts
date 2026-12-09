@@ -88,6 +88,7 @@ export const api = {
     if (params.limit !== undefined) q.set('limit', String(params.limit));
     if (params.offset !== undefined) q.set('offset', String(params.offset));
     if (params.sort) q.set('sort', params.sort);
+    if (params.sortBy) q.set('sortBy', params.sortBy);
     const qs = q.toString();
     return request<RequestsListResponse>(`/requests${qs ? `?${qs}` : ''}`);
   },

@@ -4,9 +4,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { formatDate, prettyJson } from '../format';
 import { statusClass } from '../status';
-import { isErrorStatus, isResendable, isResettable } from '../types';
+import { isEditable, isErrorStatus, isResendable, isResettable } from '../types';
 import type { Container, LogItem } from '../types';
 import ContainerForm from './ContainerForm';
+import ThemeToggle from '../ThemeToggle';
 
 export default function DetailPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -39,6 +40,7 @@ export default function DetailPage() {
   const [resetOk, setResetOk] = useState<string | null>(null);
 
   const [editingContainer, setEditingContainer] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const request = reqQuery.data;
 
@@ -122,6 +124,18 @@ export default function DetailPage() {
     }
   }
 
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['request', id] }),
+        queryClient.invalidateQueries({ queryKey: ['logs', id] }),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   if (reqQuery.isLoading) {
     return (
       <div className="container">
@@ -145,6 +159,7 @@ export default function DetailPage() {
     );
   }
 
+  const editable = isEditable(request.status);
   const resendable = isResendable(request.status);
   const resettable = isResettable(request.status);
   const logs = logsQuery.data?.items ?? [];
@@ -158,19 +173,15 @@ export default function DetailPage() {
           <div className="subtitle mono">{request._id}</div>
         </div>
         <div className="topbar-actions">
-          <button className="btn" onClick={() => setEditingContainer(true)}>
-            Редактировать контейнер
+          <button className="btn" onClick={handleRefresh} disabled={refreshing}>
+            {refreshing ? 'Обновление…' : 'Обновить'}
           </button>
           {resettable && (
             <button className="btn" onClick={handleReset} disabled={resetting}>
               {resetting ? 'Сброс…' : 'Сбросить'}
             </button>
           )}
-          {resendable && (
-            <button className="btn btn-primary" onClick={handleResend} disabled={resending}>
-              {resending ? 'Отправка…' : 'Отправить в спутник'}
-            </button>
-          )}
+          <ThemeToggle />
           <button className="btn" onClick={() => navigate(-1)}>
             ← Назад
           </button>
@@ -276,16 +287,27 @@ export default function DetailPage() {
           className="textarea"
           value={containerText}
           spellCheck={false}
+          readOnly={!editable}
           onChange={(e) => setContainerText(e.target.value)}
         />
-        <div className="toolbar" style={{ marginTop: 12, marginBottom: 0 }}>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-            {saving ? 'Сохранение…' : 'Сохранить'}
-          </button>
-          <span className="muted" style={{ fontSize: 12 }}>
-            Текущая версия: {request.version}
-          </span>
-        </div>
+        {editable && (
+          <div className="toolbar" style={{ marginTop: 12, marginBottom: 0 }}>
+            <button className="btn" onClick={() => setEditingContainer(true)}>
+              Редактировать контейнер
+            </button>
+            {resendable && (
+              <button className="btn btn-primary" onClick={handleResend} disabled={resending}>
+                {resending ? 'Отправка…' : 'Отправить в спутник'}
+              </button>
+            )}
+            <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
+              {saving ? 'Сохранение…' : 'Сохранить'}
+            </button>
+            <span className="muted" style={{ fontSize: 12 }}>
+              Текущая версия: {request.version}
+            </span>
+          </div>
+        )}
         {saveError && <div className="alert alert-error" style={{ marginTop: 12, marginBottom: 0 }}>{saveError}</div>}
         {saveOk && <div className="alert alert-success" style={{ marginTop: 12, marginBottom: 0 }}>{saveOk}</div>}
       </div>

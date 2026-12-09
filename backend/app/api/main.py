@@ -272,11 +272,14 @@ async def list_requests(req: Request):
     limit = min(int(q.get("limit", "50")), 500)
     offset = int(q.get("offset", "0"))
     sort_dir = 1 if q.get("sort") == "asc" else -1
+    sort_by = q.get("sortBy", "created_at")
+    if sort_by not in ("created_at", "reg_id", "status", "creditrequest_id"):
+        sort_by = "created_at"
 
     col = get_db()["requests"]
     items = (
         await col.find(filter_doc, {"container": 0})
-        .sort("created_at", sort_dir)
+        .sort(sort_by, sort_dir)
         .skip(offset)
         .limit(limit)
         .to_list(None)

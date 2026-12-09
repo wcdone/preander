@@ -18,26 +18,25 @@
   --info-bg: #eff6ff;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101318;
-    --surface: #191d24;
-    --surface-2: #20252e;
-    --border: #2a303a;
-    --text: #e6e9ee;
-    --muted: #97a0ac;
-    --accent: #3b82f6;
-    --accent-hover: #60a5fa;
-    --accent-contrast: #ffffff;
-    --danger: #f87171;
-    --danger-bg: #3a1d1d;
-    --success: #4ade80;
-    --success-bg: #14291b;
-    --warning: #fbbf24;
-    --warning-bg: #33270f;
-    --neutral-bg: #232a35;
-    --info-bg: #17233a;
-  }
+/* Тёмная тема — управляется вручную (data-theme на <html>, см. theme.ts) */
+:root[data-theme='dark'] {
+  --bg: #101318;
+  --surface: #191d24;
+  --surface-2: #20252e;
+  --border: #2a303a;
+  --text: #e6e9ee;
+  --muted: #97a0ac;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-contrast: #ffffff;
+  --danger: #f87171;
+  --danger-bg: #3a1d1d;
+  --success: #4ade80;
+  --success-bg: #14291b;
+  --warning: #fbbf24;
+  --warning-bg: #33270f;
+  --neutral-bg: #232a35;
+  --info-bg: #17233a;
 }
 
 * {
@@ -356,6 +355,14 @@ tbody tr:hover {
   gap: 12px;
   margin-bottom: 16px;
   flex-wrap: wrap;
+}
+
+.sortbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
 }
 
 .detail-header {

@@ -46,6 +46,18 @@ export function isResendable(status: string): boolean {
   return (RESENDABLE_STATUSES as string[]).includes(status);
 }
 
+/** Статусы, в которых заявку можно редактировать (отправка не прошла). */
+export const EDITABLE_STATUSES: RequestStatus[] = [
+  'ошибка подготовки',
+  'ошибка трансформации',
+  'ошибка валидации спутник',
+  'ошибка передачи в спутник',
+];
+
+export function isEditable(status: string): boolean {
+  return (EDITABLE_STATUSES as string[]).includes(status);
+}
+
 /** Статусы, из которых доступна кнопка «Сбросить». */
 export const RESETTABLE_STATUSES: RequestStatus[] = [
   'подготовка',
@@ -171,6 +183,7 @@ export interface ListParams {
   limit?: number;
   offset?: number;
   sort?: 'asc' | 'desc';
+  sortBy?: string;
 }
 
 /** Ответ POST /requests/:id/reset. */

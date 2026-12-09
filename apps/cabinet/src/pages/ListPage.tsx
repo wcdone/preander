@@ -5,11 +5,21 @@ import { api, ApiError } from '../api';
 import { useAuthStore } from '../auth';
 import { formatDate } from '../format';
 import { statusClass } from '../status';
-import { ALL_STATUSES } from '../types';
+import { ALL_STATUSES, isEditable, isResendable } from '../types';
 import type { RequestListItem } from '../types';
 import ContainerForm from './ContainerForm';
+import ThemeToggle from '../ThemeToggle';
 
 const LIMIT_OPTIONS = [10, 20, 50, 100];
+
+const SORT_FIELDS = [
+  { key: 'created_at', label: 'Дата' },
+  { key: 'reg_id', label: 'REG_ID' },
+  { key: 'status', label: 'Статус' },
+  { key: 'creditrequest_id', label: 'CREDITREQUEST_ID' },
+] as const;
+
+type SortField = (typeof SORT_FIELDS)[number]['key'];
 
 export default function ListPage() {
   const logout = useAuthStore((s) => s.logout);
@@ -18,22 +28,26 @@ export default function ListPage() {
   const [status, setStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [sort, setSort] = useState<'asc' | 'desc'>('desc');
+  const [sortBy, setSortBy] = useState<SortField>('created_at');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(20);
   const [refreshSec, setRefreshSec] = useState(30);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
 
   const params = useMemo(
     () => ({
       status: status || undefined,
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,
-      sort,
+      sort: sortDir,
+      sortBy,
       limit,
       offset: page * limit,
     }),
-    [status, dateFrom, dateTo, sort, limit, page],
+    [status, dateFrom, dateTo, sortDir, sortBy, limit, page],
   );
 
   const query = useQuery({
@@ -47,6 +61,24 @@ export default function ListPage() {
 
   function resetPage() {
     setPage(0);
+  }
+
+  async function handleResend(id: string) {
+    setResendingId(id);
+    setResendError(null);
+    try {
+      await api.resend(id);
+      await query.refetch();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setResendError('Конфликт: заявка уже обрабатывается или была изменена.');
+        await query.refetch();
+      } else {
+        setResendError(err instanceof Error ? err.message : 'Не удалось отправить в спутник');
+      }
+    } finally {
+      setResendingId(null);
+    }
   }
 
   const data = query.data?.items ?? [];
@@ -67,13 +99,36 @@ export default function ListPage() {
               Пользователи
             </Link>
           )}
-          <span className="muted" style={{ fontSize: 12 }}>
-            {isRefetching ? 'обновление…' : ''}
-          </span>
+          <ThemeToggle />
           <button className="btn" onClick={logout}>
             Выйти
           </button>
         </div>
+      </div>
+
+      <div className="sortbar">
+        <span className="label" style={{ marginBottom: 0 }}>Сортировка</span>
+        {SORT_FIELDS.map((f) => {
+          const active = sortBy === f.key;
+          return (
+            <button
+              key={f.key}
+              className={`btn${active ? ' btn-primary' : ''}`}
+              onClick={() => {
+                if (active) {
+                  setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+                } else {
+                  setSortBy(f.key);
+                  setSortDir('desc');
+                }
+                resetPage();
+              }}
+            >
+              {f.label}
+              {active ? (sortDir === 'desc' ? ' ↓' : ' ↑') : ''}
+            </button>
+          );
+        })}
       </div>
 
       <div className="panel">
@@ -98,19 +153,6 @@ export default function ListPage() {
           <div className="field">
             <span className="label">Дата по</span>
             <input className="input" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); resetPage(); }} />
-          </div>
-
-          <div className="field">
-            <span className="label">Сортировка по дате</span>
-            <button
-              className="btn"
-              onClick={() => {
-                setSort((s) => (s === 'desc' ? 'asc' : 'desc'));
-                resetPage();
-              }}
-            >
-              {sort === 'desc' ? 'Сначала новые ↓' : 'Сначала старые ↑'}
-            </button>
           </div>
 
           <div className="field">
@@ -143,6 +185,7 @@ export default function ListPage() {
             {error instanceof ApiError ? error.message : 'Не удалось загрузить заявки'}
           </div>
         )}
+        {resendError && <div className="alert alert-error">{resendError}</div>}
 
         {editingId && (
           <ContainerForm
@@ -193,9 +236,22 @@ export default function ListPage() {
                     <td className="nowrap">{formatDate(item.created_at)}</td>
                     <td className="mono">{item.creditrequest_id ?? '—'}</td>
                     <td>
-                      <button className="btn" onClick={() => setEditingId(item._id)}>
-                        Редактировать
-                      </button>
+                      <div className="row-actions">
+                        {isResendable(item.status) && (
+                          <button
+                            className="btn btn-primary"
+                            disabled={resendingId === item._id}
+                            onClick={() => handleResend(item._id)}
+                          >
+                            {resendingId === item._id ? 'Отправка…' : 'Отправить в спутник'}
+                          </button>
+                        )}
+                        {isEditable(item.status) && (
+                          <button className="btn" onClick={() => setEditingId(item._id)}>
+                            Редактировать
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
