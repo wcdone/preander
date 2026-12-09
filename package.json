@@ -4,29 +4,20 @@
   "private": true,
   "description": "Сервис-очередь сообщений: приём от Регистрации -> обогащение -> Спутник",
   "workspaces": [
-    "packages/*",
     "apps/*"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "vitest run",
-    "lint": "eslint . --ext .ts,.tsx",
-    "dev:api": "npm run dev --workspace @preander/api",
-    "dev:worker": "npm run dev --workspace @preander/worker",
     "dev:cabinet": "npm run dev --workspace @preander/cabinet",
-    "seed:user": "tsx scripts/seed-user.ts",
-    "cleanup": "tsx scripts/cleanup.ts",
-    "start:api": "npm run start --workspace @preander/api",
-    "start:worker": "npm run start --workspace @preander/worker"
+    "build:cabinet": "npm run build --workspace @preander/cabinet",
+    "typecheck:cabinet": "npm run typecheck --workspace @preander/cabinet"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "@types/node": "^22.10.1",
-    "typescript": "^5.7.2",
-    "tsx": "^4.19.2",
-    "vitest": "^2.1.8"
+    "typescript": "^5.7.2"
   }
 }

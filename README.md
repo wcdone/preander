@@ -1,81 +1,48 @@
 # Preander — сервис-очередь сообщений
 
-Приём контейнеров от Регистрации → обогащение → передача в Спутник (`md.sptnk.co`)
-двумя связанными POST-запросами. Кабинет менеджера для просмотра/правки/повторной отправки.
+Приём контейнеров от Регистрации → обогащение → передача в Спутник двумя
+связанными POST-запросами. Кабинет менеджера для просмотра/правки/повторной
+отправки.
 
-## Архитектура
+## Структура
 
-```
-Регистрация ──(API, whitelist IP + токен)──► API приёма (Fastify)
-                                              │
-                                              ▼
-                                        MongoDB (requests + logs + users)
-                                              ▲
-                                        (atomic claim)
-                                      ┌─────┴──────┐
-                                      ▼            ▼
-                                   Воркер #1 ... Воркер #N
-                                      └─────┬──────┘
-                                            ▼ (Basic auth)
-                                        Спутник md.sptnk.co
-                                              ▲
-                                        Кабинет менеджера (React SPA)
-```
-
-Три процесса + Mongo:
-- **API приёма** — `apps/api`: принимает контейнер, кладёт в БД, отвечает `request_id`.
-- **Воркер** — `apps/worker`: claim → трансформация → create → dbrain.
-- **Кабинет** — `apps/cabinet`: React SPA, список/карточка/редактирование/повторная отправка.
-- **Shared** — `packages/shared`: типы, конфиг, Mongo-модели, HTTP-клиент Спутника, конвейер.
+- **`backend/`** — Python-бэкенд (FastAPI): API приёма, воркер, REST кабинета, скрипты.
+- **`mongo/`** — MongoDB в Docker (изолированная, с auth, whitelist через SSH-туннель).
+- **`apps/cabinet/`** — React SPA кабинета менеджера (проксирует `/api/cabinet` на API).
 
 ## Стек
 
-Node.js 22 + TypeScript · Fastify · MongoDB (официальный драйвер) · React + Vite + TanStack Query + Zustand · pino · Docker.
+- **Бэкенд:** Python 3.11+ · FastAPI + Pydantic v2 · Motor (async MongoDB) · httpx · bcrypt · PyJWT · uvicorn.
+- **Фронт:** React 18 + Vite + TanStack Query + Zustand.
+- **БД:** MongoDB 7 (Docker).
 
-## Быстрый старт (локально)
+## Быстрый старт
 
-```bash
-cp .env.example .env          # заполнить секреты
-npm install
-npm run dev:api               # терминал 1 — API на :3000
-npm run dev:worker            # терминал 2 — воркер
-npm run dev:cabinet           # терминал 3 — SPA на :5173 (прокси /api -> :3000)
-```
+Подробные инструкции — в README компонентов:
 
-Требуется запущенный MongoDB на `mongodb://localhost:27017`.
+- **Бэкенд (dev/prod)** — [`backend/README.md`](backend/README.md)
+- **MongoDB** — [`mongo/README.md`](mongo/README.md)
 
-Создать пользователя кабинета:
+Коротко (dev):
 
 ```bash
-npm run seed:user -- admin secret123 manager
+# 1. MongoDB
+cd mongo && docker compose up -d
+
+# 2. Бэкенд (api + worker)
+cd ../backend && docker compose up --build
+
+# 3. Кабинет (dev-режим, прокси /api -> :3000)
+cd ../apps/cabinet && npm install && npm run dev
 ```
-
-Очистка старых заявок (по `RETENTION_DAYS`):
-
-```bash
-npm run cleanup
-```
-
-## Docker
-
-```bash
-cp .env.example .env
-docker compose up --build
-# масштабирование воркеров:
-docker compose up --scale worker=3
-```
-
-## Конфигурация
-
-Все параметры — через переменные окружения (см. `.env.example`):
-таймауты, число попыток, lease, whitelist IP, Basic-креды Спутника, лимиты.
 
 ## Статусная модель
 
 `новая → подготовка → трансформация → отправка → заявка создана → заявка обогащена`
 + ошибки: `ошибка подготовки`, `ошибка трансформации`, `ошибка валидации спутник`,
-`ошибка передачи в спутник`, ручной рестарт через `повторная подготовка`.
+`ошибка передачи в спутник`, `дубль в спутнике`, ручной рестарт через
+`повторная подготовка`.
 
 ## TODO
 
-Незакрытые пункты и заглушки — см. [`todo.md`](todo.md).
+Незакрытые пункты — см. [`todo.md`](todo.md).
