@@ -79,6 +79,12 @@ cp .env.dev .env
 docker compose up --build
 ```
 
+Поднимает три сервиса: `api` (:3000), `worker`, `cabinet` (:3001, nginx раздаёт
+React SPA и проксирует `/api/` на api).
+
+- Кабинет (админка): http://localhost:3001
+- API health: http://localhost:3000/health
+
 ## Запуск — prod
 
 ```bash
@@ -88,6 +94,8 @@ docker compose up -d --build
 # масштабирование воркеров:
 docker compose up -d --scale worker=3
 ```
+
+Кабинет в prod так же раздаётся сервисом `cabinet` на `:3001`.
 
 Перед prod обязательно задать в `.env.prod`: `INGEST_TOKEN`,
 `INGEST_IP_WHITELIST`, `SPUTNIK_USER/PASS`, `CABINET_JWT_SECRET`,
@@ -137,8 +145,12 @@ docker compose exec api python scripts/cleanup.py
 
 ## Кабинет (React SPA)
 
-Остаётся в Node-репозитории (`../apps/cabinet`), проксирует `/api/cabinet` на
-этот API (`:3000`).
+Исходники — в `../apps/cabinet`. В Docker раздаётся сервисом `cabinet` (nginx на
+`:3001`, проксирует `/api/` на api-контейнер). Для разработки фронта:
+
+```bash
+cd ../apps/cabinet && npm install && npm run dev   # Vite на :5173, прокси /api -> :3000
+```
 
 ## Тесты
 

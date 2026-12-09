@@ -23,6 +23,18 @@ services:
     networks:
       - preander-net
 
+  cabinet:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.cabinet
+    restart: unless-stopped
+    ports:
+      - "${CABINET_PORT:-3001}:80"
+    depends_on:
+      - api
+    networks:
+      - preander-net
+
 networks:
   preander-net:
     external: true
