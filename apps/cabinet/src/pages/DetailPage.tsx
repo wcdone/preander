@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { formatDate, prettyJson } from '../format';
 import { statusClass } from '../status';
-import { isResendable, isResettable } from '../types';
+import { isErrorStatus, isResendable, isResettable } from '../types';
 import type { Container, LogItem } from '../types';
 
 export default function DetailPage() {
@@ -145,6 +145,7 @@ export default function DetailPage() {
   const resendable = isResendable(request.status);
   const resettable = isResettable(request.status);
   const logs = logsQuery.data?.items ?? [];
+  const stepErrors = extractStepErrors(logs);
 
   return (
     <div className="container">
@@ -218,10 +219,40 @@ export default function DetailPage() {
         </div>
       </div>
 
-      {request.last_error && (
-        <div className="alert alert-error">
-          <strong>Ошибка Спутника</strong>
-          <div style={{ marginTop: 4 }}>{request.last_error}</div>
+      {isErrorStatus(request.status) && (
+        <div className="panel">
+          <h2>Ошибка</h2>
+          <div className="kv" style={{ marginBottom: 12 }}>
+            <span className="k">Статус</span>
+            <span className="v">
+              <span className={`badge ${statusClass(request.status)}`}>{request.status}</span>
+            </span>
+          </div>
+
+          {request.last_error && (
+            <div className="muted" style={{ marginBottom: 12 }}>
+              {request.last_error}
+            </div>
+          )}
+
+          {stepErrors.length === 0 ? (
+            <p className="muted">Нет данных о неудачных запросах</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {stepErrors.map((e) => (
+                <div key={e.step} className="error-step">
+                  <div className="mono" style={{ fontWeight: 600, marginBottom: 4 }}>
+                    {e.step}
+                  </div>
+                  <div style={{ marginBottom: 4 }}>
+                    Code <span className="mono">{e.http_code ?? '—'}</span>
+                  </div>
+                  <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Response</div>
+                  <div className="log-body">{prettyJson(e.body)}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -319,6 +350,33 @@ export default function DetailPage() {
       </div>
     </div>
   );
+}
+
+interface StepError {
+  step: string;
+  http_code: number | null;
+  body: unknown;
+}
+
+/**
+ * Извлекает из логов последний неудачный ответ по каждому шагу (create/dbrain).
+ * «Неудачный» = не-2xx HTTP-код, либо body.status === 0 (ошибка валидации Спутника).
+ * Логи приходят отсортированными по created_at, поэтому перезапись даёт последний.
+ */
+function extractStepErrors(logs: LogItem[]): StepError[] {
+  const byStep = new Map<string, { http_code: number | null; body: unknown }>();
+  for (const log of logs) {
+    if (log.system !== 'sputnik' || log.direction !== 'response') continue;
+    const code = log.http_code;
+    const is2xx = code != null && code >= 200 && code < 300;
+    const body = log.body as { status?: unknown } | null;
+    const bodyStatusZero =
+      body != null && typeof body === 'object' && !Array.isArray(body) && body.status === 0;
+    if (!is2xx || bodyStatusZero) {
+      byStep.set(log.step, { http_code: code, body: log.body });
+    }
+  }
+  return Array.from(byStep.entries()).map(([step, v]) => ({ step, ...v }));
 }
 
 function LogRow({ log }: { log: LogItem }) {

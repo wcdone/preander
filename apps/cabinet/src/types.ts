@@ -57,6 +57,19 @@ export function isResettable(status: string): boolean {
   return (RESETTABLE_STATUSES as string[]).includes(status);
 }
 
+/** Статусы, при которых заявка считается ошибочной (показываем блок «Ошибка»). */
+export const ERROR_STATUSES: RequestStatus[] = [
+  'ошибка трансформации',
+  'ошибка подготовки',
+  'ошибка валидации спутник',
+  'ошибка передачи в спутник',
+  'дубль в спутнике',
+];
+
+export function isErrorStatus(status: string): boolean {
+  return (ERROR_STATUSES as string[]).includes(status);
+}
+
 /** Шаг трансформации. */
 export interface TransformStep {
   name: string;
