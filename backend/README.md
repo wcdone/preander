@@ -53,6 +53,109 @@ docker/
 docker-compose.yml
 ```
 
+## API приёма (Регистрация → сервис)
+
+Регистрация отправляет клиентские данные одним POST-запросом.
+
+**Endpoint:** `POST /api/v1/requests`
+
+**Auth:** whitelist IP + токен.
+- заголовок `Authorization: Bearer <INGEST_TOKEN>`;
+- IP клиента должен быть в `INGEST_IP_WHITELIST` (пусто = проверка отключена, dev).
+
+### Контейнер (тело запроса)
+
+```json
+{
+  "reg_id": 1283863,
+  "main": {
+    "product": "R001",
+    "creditsum": 20000,
+    "creditterm": 30,
+    "surname": "Тихонов",
+    "name": "Валерий",
+    "midname": "Сергеевич",
+    "phone": "79501662702",
+    "email": null,
+    "series": "9424",
+    "number": "211676",
+    "docdate": "2025-02-27T00:00:00+07:00",
+    "docorg": "МВД ПО УДМУРТСКОЙ РЕСП.",
+    "birthplace": "с. Алнаши",
+    "birthdate": "2004-09-21T00:00:00+07:00",
+    "gender": 1,
+    "smscode": "44503",
+    "addresses": [
+      {
+        "index": "427793",
+        "address_type": 0,
+        "region_name": "Удмуртская респ",
+        "city_name": "Можга",
+        "street_name": "Кирова",
+        "house": "42"
+      }
+    ],
+    "typework": 8,
+    "salary": 53000,
+    "lids": {
+      "utm_source": "mobile-googleplay",
+      "lid_status": "taken_given"
+    },
+    "account": { "type": "sbp" },
+    "device_info": {
+      "user_agent": "Mozilla/5.0 ...",
+      "ip_address": "78.85.5.165"
+    },
+    "scans": [
+      { "type": 1, "path": "https://api.moneyday.su/api/v1/get_photo_from_s3/1283863/1" }
+    ]
+  },
+  "dbrain": {
+    "service_answer": {
+      "dbrain": { "photos": [] }
+    }
+  }
+}
+```
+
+Поля:
+- `reg_id` — **обязательное**, число, уникальный id заявки от Регистрации (ключ идемпотентности);
+- `main` — **обязательное**, объект-анкета (тело запроса `create` в Спутник — как есть);
+- `dbrain.service_answer` — необязательно, результаты распознавания (тело запроса `dbrain`);
+- `schema_version` — необязательно, строка версии схемы.
+
+### Пример запроса
+
+```bash
+curl -X POST http://localhost:3000/api/v1/requests \
+  -H "Authorization: Bearer ${INGEST_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d @container.json
+```
+
+### Ответ
+
+```json
+{ "status": "accepted", "request_id": "660c9f...", "duplicate": false }
+```
+
+- `201` — заявка создана (`duplicate: false`);
+- `200` — дубль: такой `reg_id` уже принят, заявка не перезаписывается (`duplicate: true`).
+
+### Коды ошибок
+
+| Код | Смысл |
+|-----|-------|
+| 400 | невалидный JSON |
+| 401 | нет/неверный токен |
+| 403 | IP не в whitelist |
+| 413 | тело больше `INGEST_MAX_BODY_BYTES` |
+| 422 | не прошёл схему (нет `reg_id`/`main`, неверные типы) |
+| 429 | rate limit превышен |
+| 500 | внутренняя ошибка (Mongo недоступен) |
+
+Ошибка возвращается в виде `{"error":{"code":"...","message":"..."}}`.
+
 ## Запуск — dev
 
 ### Локально (без Docker)
