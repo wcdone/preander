@@ -1,0 +1,28 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
+    ports:
+      - "3000:3000"
+    networks:
+      - preander-net
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
+    networks:
+      - preander-net
+
+networks:
+  preander-net:
+    external: true

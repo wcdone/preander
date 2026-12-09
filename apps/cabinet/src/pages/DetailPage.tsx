@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { formatDate, prettyJson } from '../format';
 import { statusClass } from '../status';
-import { isResendable } from '../types';
+import { isResendable, isResettable } from '../types';
 import type { Container, LogItem } from '../types';
 
 export default function DetailPage() {
@@ -32,6 +32,10 @@ export default function DetailPage() {
   const [resending, setResending] = useState(false);
   const [resendError, setResendError] = useState<string | null>(null);
   const [resendOk, setResendOk] = useState<string | null>(null);
+
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetOk, setResetOk] = useState<string | null>(null);
 
   const request = reqQuery.data;
 
@@ -94,6 +98,27 @@ export default function DetailPage() {
     }
   }
 
+  async function handleReset() {
+    setResetError(null);
+    setResetOk(null);
+    setResetting(true);
+    try {
+      const res = await api.reset(id);
+      setResetOk(`Заявка сброшена. Статус: ${res.status}`);
+      await queryClient.invalidateQueries({ queryKey: ['request', id] });
+      await queryClient.invalidateQueries({ queryKey: ['logs', id] });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setResetError('Конфликт: заявка уже не в этом статусе.');
+        await queryClient.invalidateQueries({ queryKey: ['request', id] });
+      } else {
+        setResetError(err instanceof Error ? err.message : 'Не удалось сбросить заявку');
+      }
+    } finally {
+      setResetting(false);
+    }
+  }
+
   if (reqQuery.isLoading) {
     return (
       <div className="container">
@@ -118,6 +143,7 @@ export default function DetailPage() {
   }
 
   const resendable = isResendable(request.status);
+  const resettable = isResettable(request.status);
   const logs = logsQuery.data?.items ?? [];
 
   return (
@@ -128,6 +154,11 @@ export default function DetailPage() {
           <div className="subtitle mono">{request._id}</div>
         </div>
         <div className="topbar-actions">
+          {resettable && (
+            <button className="btn" onClick={handleReset} disabled={resetting}>
+              {resetting ? 'Сброс…' : 'Сбросить'}
+            </button>
+          )}
           {resendable && (
             <button className="btn btn-primary" onClick={handleResend} disabled={resending}>
               {resending ? 'Отправка…' : 'Отправить в спутник'}
@@ -141,6 +172,8 @@ export default function DetailPage() {
 
       {resendError && <div className="alert alert-error">{resendError}</div>}
       {resendOk && <div className="alert alert-success">{resendOk}</div>}
+      {resetError && <div className="alert alert-error">{resetError}</div>}
+      {resetOk && <div className="alert alert-success">{resetOk}</div>}
 
       <div className="panel">
         <h2>Основные поля</h2>
@@ -184,6 +217,13 @@ export default function DetailPage() {
           <span className="v">{formatDate(request.updated_at)}</span>
         </div>
       </div>
+
+      {request.last_error && (
+        <div className="alert alert-error">
+          <strong>Ошибка Спутника</strong>
+          <div style={{ marginTop: 4 }}>{request.last_error}</div>
+        </div>
+      )}
 
       <div className="panel">
         <h2>Контейнер</h2>

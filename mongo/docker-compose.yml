@@ -1,0 +1,26 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: preander-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE}
+      APP_USER: ${MONGO_APP_USER}
+      APP_PASSWORD: ${MONGO_APP_PASSWORD}
+    ports:
+      # Публикуем только на loopback — наружу (0.0.0.0) Mongo не торчит.
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-data:/data/db
+      - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+    networks:
+      - preander-net
+
+volumes:
+  mongo-data:
+
+networks:
+  preander-net:
+    external: true

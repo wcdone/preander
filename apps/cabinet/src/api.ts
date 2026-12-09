@@ -7,7 +7,10 @@ import type {
   RequestDoc,
   RequestsListResponse,
   ResendResponse,
+  ResetResponse,
   UpdateContainerResponse,
+  UpdateUserResponse,
+  UsersResponse,
 } from './types';
 
 const BASE_URL = '/api/cabinet';
@@ -106,6 +109,42 @@ export const api = {
 
   resend(id: string): Promise<ResendResponse> {
     return request<ResendResponse>(`/requests/${encodeURIComponent(id)}/resend`, {
+      method: 'POST',
+    });
+  },
+
+  reset(id: string): Promise<ResetResponse> {
+    return request<ResetResponse>(`/requests/${encodeURIComponent(id)}/reset`, {
+      method: 'POST',
+    });
+  },
+
+  listUsers(): Promise<UsersResponse> {
+    return request<UsersResponse>('/users');
+  },
+
+  createUser(body: { login: string; password: string; roles: string[] }): Promise<UpdateUserResponse> {
+    return request<UpdateUserResponse>('/users', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  updateUser(login: string, body: { roles?: string[]; password?: string }): Promise<UpdateUserResponse> {
+    return request<UpdateUserResponse>(`/users/${encodeURIComponent(login)}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+  },
+
+  disableUser(login: string): Promise<UpdateUserResponse> {
+    return request<UpdateUserResponse>(`/users/${encodeURIComponent(login)}/disable`, {
+      method: 'POST',
+    });
+  },
+
+  enableUser(login: string): Promise<UpdateUserResponse> {
+    return request<UpdateUserResponse>(`/users/${encodeURIComponent(login)}/enable`, {
       method: 'POST',
     });
   },

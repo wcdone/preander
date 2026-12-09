@@ -3,6 +3,7 @@ import { useAuthStore } from './auth';
 import LoginPage from './pages/LoginPage';
 import ListPage from './pages/ListPage';
 import DetailPage from './pages/DetailPage';
+import UsersPage from './pages/UsersPage';
 
 /** Защищённый маршрут: без токена — редирект на /login. */
 function ProtectedRoute() {
@@ -14,6 +15,15 @@ function ProtectedRoute() {
   return <Outlet />;
 }
 
+/** Маршрут только для администраторов. */
+function AdminRoute() {
+  const isAdmin = useAuthStore((s) => s.isAdmin);
+  if (!isAdmin) {
+    return <Navigate to="/" replace />;
+  }
+  return <Outlet />;
+}
+
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   {
@@ -21,6 +31,10 @@ export const router = createBrowserRouter([
     children: [
       { path: '/', element: <ListPage /> },
       { path: '/requests/:id', element: <DetailPage /> },
+      {
+        element: <AdminRoute />,
+        children: [{ path: '/users', element: <UsersPage /> }],
+      },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

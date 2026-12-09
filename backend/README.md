@@ -1,0 +1,117 @@
+# Preander — Python backend
+
+Python-версия бэкенда сервиса-очереди (паритет 1:1 с Node-версией в `../apps`,
+`../packages`). Приём контейнеров от Регистрации → обогащение → передача в
+Спутник двумя связанными POST-запросами. REST для кабинета менеджера.
+
+## Стек
+
+Python 3.11+ · FastAPI + Pydantic v2 · Motor (async MongoDB) · httpx · bcrypt ·
+PyJWT · uvicorn.
+
+## Окружения
+
+| Окружение | ENV          | Спутник (SPUTNIK_BASE_URL) |
+|-----------|--------------|----------------------------|
+| dev       | development  | `https://md.sptnk.co`      |
+| prod      | production   | `https://lk2.moneyday.su`  |
+
+Запросы к Спутнику (`base` + путь):
+- create — `POST {SPUTNIK_BASE_URL}/api/rest/request/create`
+- dbrain — `POST {SPUTNIK_BASE_URL}/api/rest/dbrain/request`
+
+Файлы конфигурации:
+- `.env.dev` — dev-окружение (Спутник `md.sptnk.co`);
+- `.env.prod` — prod-окружение (Спутник `lk2.moneyday.su`);
+- `.env` — активный (создаётся копированием одного из двух, в `.gitignore`).
+
+Если `SPUTNIK_BASE_URL` не задан, он выводится из `ENV` (`development` →
+`md.sptnk.co`, `production` → `lk2.moneyday.su`). Явный `SPUTNIK_BASE_URL` в
+`.env` всегда имеет приоритет (например, для staging).
+
+## Структура
+
+```
+app/
+  config.py      # .env-параметры + вывод base_url по ENV
+  logger.py      # логирование
+  statuses.py    # статусная модель (паритет со status.ts)
+  models.py      # pydantic-схемы + validate_container
+  db.py          # Motor, connect/close, ensure_indexes
+  repository.py  # ingest/claim/release/update/versioned-update/write_log
+  sputnik.py     # httpx + Basic auth + логирование + sanitize заголовков
+  transforms.py  # реестр функций трансформации (noop + реестр)
+  pipeline.py    # build_create/build_dbrain/process_request
+  api/main.py    # FastAPI: приём (/api/v1) + кабинет (/api/cabinet)
+  worker.py      # asyncio-цикл claim
+scripts/
+  seed_user.py   # создание/обновление пользователя кабинета
+  cleanup.py     # очистка старых заявок
+tests/
+docker/
+  Dockerfile.api / Dockerfile.worker
+docker-compose.yml
+```
+
+## Запуск — dev
+
+### Локально (без Docker)
+
+```bash
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.dev .env            # заполнить INGEST_TOKEN, SPUTNIK_USER/PASS
+
+# терминал 1 — API на :3000
+uvicorn app.api.main:app --host 0.0.0.0 --port 3000
+# терминал 2 — воркер
+python -m app.worker
+```
+
+Требуется MongoDB на `MONGO_URI` (по умолчанию `mongodb://localhost:27017`).
+
+### Docker
+
+```bash
+cd backend
+cp .env.dev .env
+docker compose up --build
+```
+
+## Запуск — prod
+
+```bash
+cd backend
+cp .env.prod .env            # задать реальные секреты и whitelist IP
+docker compose up -d --build
+# масштабирование воркеров:
+docker compose up -d --scale worker=3
+```
+
+Перед prod обязательно задать в `.env.prod`: `INGEST_TOKEN`,
+`INGEST_IP_WHITELIST`, `SPUTNIK_USER/PASS`, `CABINET_JWT_SECRET`,
+`CABINET_IP_WHITELIST`.
+
+## Пользователь кабинета
+
+```bash
+python scripts/seed_user.py admin secret123 manager
+```
+
+## Очистка старых заявок (по RETENTION_DAYS)
+
+```bash
+python scripts/cleanup.py
+```
+
+## Кабинет (React SPA)
+
+Остаётся в Node-репозитории (`../apps/cabinet`), проксирует `/api/cabinet` на
+этот API (`:3000`).
+
+## Тесты
+
+```bash
+pytest
+```

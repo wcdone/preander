@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Активный .env с секретами не коммитим (шаблоны: .env.example, .env.dev, .env.prod)
+.env

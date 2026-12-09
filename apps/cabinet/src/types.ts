@@ -46,6 +46,17 @@ export function isResendable(status: string): boolean {
   return (RESENDABLE_STATUSES as string[]).includes(status);
 }
 
+/** Статусы, из которых доступна кнопка «Сбросить». */
+export const RESETTABLE_STATUSES: RequestStatus[] = [
+  'подготовка',
+  'трансформация',
+  'отправка',
+];
+
+export function isResettable(status: string): boolean {
+  return (RESETTABLE_STATUSES as string[]).includes(status);
+}
+
 /** Шаг трансформации. */
 export interface TransformStep {
   name: string;
@@ -79,6 +90,7 @@ export interface RequestDoc {
   attempt: number;
   version: number;
   transformation: TransformStep[];
+  last_error: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -146,4 +158,29 @@ export interface ListParams {
   limit?: number;
   offset?: number;
   sort?: 'asc' | 'desc';
+}
+
+/** Ответ POST /requests/:id/reset. */
+export interface ResetResponse {
+  ok: boolean;
+  status: string;
+}
+
+/** Пользователь кабинета. */
+export interface User {
+  login: string;
+  roles: string[];
+  disabled: boolean;
+  disabled_at: string | null;
+  created_at: string;
+}
+
+/** Ответ GET /users. */
+export interface UsersResponse {
+  items: User[];
+}
+
+/** Ответ POST /users, PUT /users/:login, POST /users/:login/(disable|enable). */
+export interface UpdateUserResponse {
+  ok: boolean;
 }

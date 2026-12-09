@@ -1,0 +1,92 @@
+"""Конфигурация из переменных окружения (те же ключи, что в Node-версии)."""
+from __future__ import annotations
+
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv(os.getenv("ENV_FILE") or ".env")
+
+
+def _int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _str(name: str, default: str = "") -> str:
+    return os.getenv(name, default)
+
+
+def _list(name: str) -> list[str]:
+    raw = os.getenv(name, "")
+    return [s.strip() for s in raw.split(",") if s.strip()]
+
+
+_ENV_RAW = _str("ENV", _str("NODE_ENV", "development")).lower()
+
+
+def _normalize_env(raw: str) -> str:
+    return "production" if raw in ("prod", "production") else "development"
+
+
+ENV = _normalize_env(_ENV_RAW)
+
+# Базовый URL Спутника по умолчанию (перекрывается SPUTNIK_BASE_URL).
+SPUTNIK_BASE_URLS = {
+    "development": "https://md.sptnk.co",
+    "production": "https://lk2.moneyday.su",
+}
+
+
+class _Mongo:
+    uri = _str("MONGO_URI", "mongodb://localhost:27017")
+    db = _str("MONGO_DB", "preander")
+
+
+class _Api:
+    port = _int("API_PORT", 3000)
+    ingest_token = _str("INGEST_TOKEN", "")
+    ingest_ip_whitelist = _list("INGEST_IP_WHITELIST")
+    ingest_max_body_bytes = _int("INGEST_MAX_BODY_BYTES", 1048576)
+    ingest_rate_limit_max = _int("INGEST_RATE_LIMIT_MAX", 60)
+    ingest_rate_limit_window_ms = _int("INGEST_RATE_LIMIT_WINDOW_MS", 60000)
+
+
+class _Sputnik:
+    base_url = _str("SPUTNIK_BASE_URL", SPUTNIK_BASE_URLS[ENV])
+    user = _str("SPUTNIK_USER", "")
+    password = _str("SPUTNIK_PASS", "")
+
+
+class _Worker:
+    worker_id = _str("WORKER_ID", "worker-1")
+    poll_interval_ms = _int("WORKER_POLL_INTERVAL_MS", 1000)
+    lease_timeout_ms = _int("LEASE_TIMEOUT_MS", 60000)
+    transform_max_attempts = _int("TRANSFORM_MAX_ATTEMPTS", 3)
+    send_max_attempts = _int("SEND_MAX_ATTEMPTS", 3)
+    http_timeout_ms = _int("HTTP_TIMEOUT_MS", 30000)
+    retry_delay_ms = _int("RETRY_DELAY_MS", 5000)
+
+
+class _Cabinet:
+    jwt_secret = _str("CABINET_JWT_SECRET", "dev-insecure-secret-change-me")
+    ip_whitelist = _list("CABINET_IP_WHITELIST")
+
+
+class _Config:
+    env = ENV
+    log_level = _str("LOG_LEVEL", "info")
+    mongo = _Mongo
+    api = _Api
+    sputnik = _Sputnik
+    worker = _Worker
+    cabinet = _Cabinet
+    retention_days = _int("RETENTION_DAYS", 0)
+
+
+config = _Config()

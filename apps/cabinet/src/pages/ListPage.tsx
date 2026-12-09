@@ -12,6 +12,7 @@ const LIMIT_OPTIONS = [10, 20, 50, 100];
 
 export default function ListPage() {
   const logout = useAuthStore((s) => s.logout);
+  const isAdmin = useAuthStore((s) => s.isAdmin);
 
   const [status, setStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -59,6 +60,11 @@ export default function ListPage() {
           <div className="subtitle">Заявки</div>
         </div>
         <div className="topbar-actions">
+          {isAdmin && (
+            <Link to="/users" className="btn">
+              Пользователи
+            </Link>
+          )}
           <span className="muted" style={{ fontSize: 12 }}>
             {isRefetching ? 'обновление…' : ''}
           </span>
