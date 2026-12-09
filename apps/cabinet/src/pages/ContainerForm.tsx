@@ -76,6 +76,7 @@ export default function ContainerForm({ requestId, onClose, onSaved }: Props) {
   const [state, setState] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (reqQuery.data) {
@@ -237,21 +238,38 @@ export default function ContainerForm({ requestId, onClose, onSaved }: Props) {
             </div>
           </div>
 
-          {OBJECT_GROUPS.map((g) => (
-            <div className="form-section" key={g.key}>
-              <h3>{g.label}</h3>
-              <div className="form-grid">
-                {g.fields.map((f) => (
-                  <FieldInput
-                    key={f.key}
-                    field={f}
-                    value={state.objects[g.key][f.key]}
-                    onChange={(v) => setObject(g.key, f.key, v)}
-                  />
-                ))}
+          {OBJECT_GROUPS.map((g) => {
+            const isCollapsible = !!g.collapsible;
+            const isOpen = !isCollapsible || !!expanded[g.key];
+            return (
+              <div className="form-section" key={g.key}>
+                {isCollapsible ? (
+                  <button
+                    type="button"
+                    className="form-section-toggle"
+                    onClick={() => setExpanded((e) => ({ ...e, [g.key]: !e[g.key] }))}
+                  >
+                    <span className="toggle-arrow">{isOpen ? '▾' : '▸'}</span>
+                    <span>{g.label}</span>
+                  </button>
+                ) : (
+                  <h3>{g.label}</h3>
+                )}
+                {isOpen && (
+                  <div className="form-grid">
+                    {g.fields.map((f) => (
+                      <FieldInput
+                        key={f.key}
+                        field={f}
+                        value={state.objects[g.key][f.key]}
+                        onChange={(v) => setObject(g.key, f.key, v)}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {COLLECTIONS.map((c) => (
             <div className="form-section" key={c.key}>

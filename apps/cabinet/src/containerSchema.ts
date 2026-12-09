@@ -25,6 +25,7 @@ export interface ObjectGroupDef {
   key: string;
   label: string;
   fields: FieldDef[];
+  collapsible?: boolean;
 }
 
 export interface CollectionDef {
@@ -60,7 +61,6 @@ export const MAIN_FIELDS: FieldDef[] = [
   { key: 'promocode', label: 'Промокод', type: 'text' },
   { key: 'smscode', label: 'Код подписания заявления', type: 'text' },
   { key: 'withoutsms', label: 'Без смс (значение 1)', type: 'number' },
-  { key: 'withfunction', label: 'Служебное поле', type: 'number' },
   { key: 'inn', label: 'ИНН', type: 'text' },
   { key: 'snils', label: 'СНИЛС', type: 'text' },
   { key: 'surname', label: 'Фамилия', type: 'text', required: true },
@@ -82,10 +82,6 @@ export const MAIN_FIELDS: FieldDef[] = [
   { key: 'salary', label: 'Доход', type: 'number', required: true },
   { key: 'extsalary', label: 'Доп. доход', type: 'number' },
   { key: 'expenses', label: 'Расходы', type: 'number' },
-  { key: 'phonework', label: 'Телефон рабочий', type: 'text' },
-  { key: 'phonework_add', label: 'Телефон добавочный', type: 'text' },
-  { key: 'thirdparty_fio', label: 'ФИО третьего лица', type: 'text' },
-  { key: 'thirdparty_phone', label: 'Телефон третьего лица', type: 'text' },
   { key: 'consent_thirdparty', label: 'Согласие на взаимодействие с третьими лицами', type: 'boolean', required: true },
   { key: 'consent_recurrent', label: 'Согласие на рекуррентные платежи', type: 'boolean', required: true },
   { key: 'consent_smsinfo', label: 'Согласие на смс-информирование', type: 'boolean' },
@@ -115,19 +111,9 @@ export const OBJECT_GROUPS: ObjectGroupDef[] = [
     ],
   },
   {
-    key: 'pledge_auto',
-    label: 'Залог авто',
-    fields: [
-      { key: 'vin', label: 'VIN', type: 'text' },
-      { key: 'reg_number', label: 'Регистрационный номер', type: 'text' },
-      { key: 'car_brand', label: 'Название авто', type: 'text' },
-      { key: 'car_year', label: 'Год выпуска', type: 'number' },
-      { key: 'approximate_cost', label: 'Примерная стоимость', type: 'number' },
-    ],
-  },
-  {
     key: 'card',
     label: 'Привязка карты',
+    collapsible: true,
     fields: [
       { key: 'card_number_masked', label: 'Маскированный номер карты', type: 'text' },
       { key: 'bank', label: 'Название банка', type: 'text' },

@@ -491,6 +491,31 @@ tbody tr:hover {
   color: var(--muted);
   margin: 0 0 12px;
 }
+.form-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  margin: 0 0 12px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  text-align: left;
+}
+.form-section-toggle:hover {
+  color: var(--text);
+}
+.toggle-arrow {
+  display: inline-block;
+  width: 14px;
+  font-size: 12px;
+}
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
