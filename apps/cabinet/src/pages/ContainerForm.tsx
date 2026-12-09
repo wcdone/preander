@@ -271,34 +271,53 @@ export default function ContainerForm({ requestId, onClose, onSaved }: Props) {
             );
           })}
 
-          {COLLECTIONS.map((c) => (
-            <div className="form-section" key={c.key}>
-              <h3>{c.label}</h3>
-              {state.collections[c.key].map((item, idx) => (
-                <div className="collection-item" key={idx}>
-                  <div className="form-grid">
-                    {c.fields.map((f) => (
-                      <FieldInput
-                        key={f.key}
-                        field={f}
-                        value={item[f.key]}
-                        onChange={(v) => setCollectionItem(c.key, idx, f.key, v)}
-                      />
-                    ))}
-                  </div>
+          {COLLECTIONS.map((c) => {
+            const isCollapsible = !!c.collapsible;
+            const isOpen = !isCollapsible || !!expanded[c.key];
+            return (
+              <div className="form-section" key={c.key}>
+                {isCollapsible ? (
                   <button
-                    className="btn btn-danger"
-                    onClick={() => removeCollectionItem(c.key, idx)}
+                    type="button"
+                    className="form-section-toggle"
+                    onClick={() => setExpanded((e) => ({ ...e, [c.key]: !e[c.key] }))}
                   >
-                    Удалить
+                    <span className="toggle-arrow">{isOpen ? '▾' : '▸'}</span>
+                    <span>{c.label}</span>
                   </button>
-                </div>
-              ))}
-              <button className="btn" onClick={() => addCollectionItem(c.key, c.fields)}>
-                + Добавить
-              </button>
-            </div>
-          ))}
+                ) : (
+                  <h3>{c.label}</h3>
+                )}
+                {isOpen && (
+                  <>
+                    {state.collections[c.key].map((item, idx) => (
+                      <div className="collection-item" key={idx}>
+                        <div className="form-grid">
+                          {c.fields.map((f) => (
+                            <FieldInput
+                              key={f.key}
+                              field={f}
+                              value={item[f.key]}
+                              onChange={(v) => setCollectionItem(c.key, idx, f.key, v)}
+                            />
+                          ))}
+                        </div>
+                        <button
+                          className="btn btn-danger"
+                          onClick={() => removeCollectionItem(c.key, idx)}
+                        >
+                          Удалить
+                        </button>
+                      </div>
+                    ))}
+                    <button className="btn" onClick={() => addCollectionItem(c.key, c.fields)}>
+                      + Добавить
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div className="modal-footer">

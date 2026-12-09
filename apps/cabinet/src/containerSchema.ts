@@ -32,6 +32,7 @@ export interface CollectionDef {
   key: string;
   label: string;
   fields: FieldDef[];
+  collapsible?: boolean;
 }
 
 const TYPEWORK_OPTIONS: FieldOption[] = [
@@ -93,6 +94,7 @@ export const OBJECT_GROUPS: ObjectGroupDef[] = [
   {
     key: 'lids',
     label: 'Данные лидогенераторов',
+    collapsible: true,
     fields: [
       { key: 'lid_status', label: 'Статус лида', type: 'text' },
       { key: 'utm_source', label: 'Партнёр (utm_source)', type: 'text' },
@@ -126,6 +128,7 @@ export const OBJECT_GROUPS: ObjectGroupDef[] = [
   {
     key: 'device_info',
     label: 'Данные устройства',
+    collapsible: true,
     fields: [
       { key: 'user_agent', label: 'User-Agent', type: 'text' },
       { key: 'ip_address', label: 'IP-адрес', type: 'text' },
@@ -140,11 +143,13 @@ export const COLLECTIONS: CollectionDef[] = [
   {
     key: 'services',
     label: 'Услуги (FAST_APPROVE / INSURANCE / TELEMED)',
+    collapsible: true,
     fields: [{ key: 'code', label: 'Код услуги', type: 'text' }],
   },
   {
     key: 'scans',
     label: 'Сканы документов',
+    collapsible: true,
     fields: [
       { key: 'type', label: 'Тип фото', type: 'number' },
       { key: 'path', label: 'Путь к фото', type: 'text' },
