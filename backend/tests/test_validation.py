@@ -8,7 +8,6 @@ def valid_main() -> dict:
         "product": "R001",
         "creditsum": 20000,
         "creditterm": 30,
-        "withfunction": 1,
         "surname": "Иванов",
         "name": "Иван",
         "birthdate": "1990-01-01",
@@ -22,15 +21,11 @@ def valid_main() -> dict:
         "docorg": "ОВД",
         "typework": 0,
         "placework": "ООО Ромашка",
-        "occupation": "Инженер",
-        "phonework": "74950000000",
         "salary": 100000,
         "consent_thirdparty": True,
         "consent_recurrent": False,
-        "consent_smsinfo": True,
         "consent_pko_agree": True,
         "smscode": "1234",
-        "inn": "123456789012",
         "addresses": [
             {
                 "index": "123456",
@@ -79,17 +74,6 @@ def test_smscode_or_withoutsms_required():
     assert not any("smscode или withoutsms" in e for e in validate_create_payload(m2))
 
 
-def test_inn_or_snils_required():
-    m = valid_main()
-    del m["inn"]
-    assert any("inn или snils" in e for e in validate_create_payload(m))
-
-    m2 = valid_main()
-    del m2["inn"]
-    m2["snils"] = "12345678901"
-    assert not any("inn или snils" in e for e in validate_create_payload(m2))
-
-
 def test_phone_format():
     m = valid_main()
     m["phone"] = "8900000000"  # 10 цифр
@@ -132,9 +116,7 @@ def test_non_working_skips_work_fields():
     m = valid_main()
     m["typework"] = 7  # неработающий
     del m["placework"]
-    del m["occupation"]
-    del m["phonework"]
-    assert not any("placework" in e or "occupation" in e or "phonework" in e for e in validate_create_payload(m))
+    assert not any("placework" in e for e in validate_create_payload(m))
 
 
 def test_addresses_required():

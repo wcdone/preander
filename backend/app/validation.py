@@ -15,7 +15,6 @@ REQUIRED_MAIN: dict[str, str] = {
     "product": "str",
     "creditsum": "number",
     "creditterm": "int",
-    "withfunction": "int",
     "surname": "str",
     "name": "str",
     "birthdate": "str",
@@ -31,7 +30,6 @@ REQUIRED_MAIN: dict[str, str] = {
     "salary": "number",
     "consent_thirdparty": "bool",
     "consent_recurrent": "bool",
-    "consent_smsinfo": "bool",
     "consent_pko_agree": "bool",
 }
 
@@ -45,7 +43,7 @@ WORKING_TYPEWORKS = {0, 1, 3, 5, 8}
 ADDRESS_REQUIRED = ("index", "address_type", "region_short", "region_name", "house")
 
 # --- Поля «работает» → обязательны ---
-WORK_FIELDS = ("placework", "occupation", "phonework")
+WORK_FIELDS = ("placework",)
 
 
 def _missing(v: Any) -> bool:
@@ -96,11 +94,7 @@ def validate_create_payload(main: Any) -> list[str]:
     if not has_sms and not has_without:
         errors.append("Не заполнено поле smscode или withoutsms")
 
-    # 3. inn XOR snils — хотя бы одно
-    if _missing(main.get("inn")) and _missing(main.get("snils")):
-        errors.append("Не заполнено поле inn или snils")
-
-    # 4. Форматы длин
+    # 3. Форматы длин
     for field, length, digits in (
         ("phone", 11, True),
         ("inn", 12, True),
