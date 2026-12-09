@@ -93,16 +93,46 @@ docker compose up -d --scale worker=3
 `INGEST_IP_WHITELIST`, `SPUTNIK_USER/PASS`, `CABINET_JWT_SECRET`,
 `CABINET_IP_WHITELIST`.
 
-## Пользователь кабинета
+## Пользователи кабинета
+
+Роли: `admin` (полный доступ + управление пользователями) и `manager`
+(просмотр/правка/отправка заявок, без управления пользователями).
+
+### Локально
 
 ```bash
-python scripts/seed_user.py admin secret123 manager
+# админ
+python scripts/seed_user.py admin <пароль> admin
+# менеджер
+python scripts/seed_user.py manager1 <пароль> manager
 ```
 
-## Очистка старых заявок (по RETENTION_DAYS)
+Третий аргумент — роль (по умолчанию `manager`). Если юзер с таким логином уже
+есть — скрипт обновит пароль и роль.
+
+### Docker
 
 ```bash
+# админ
+docker compose exec api python scripts/seed_user.py admin <пароль> admin
+# менеджер
+docker compose exec api python scripts/seed_user.py manager1 <пароль> manager
+```
+
+Стек должен быть запущен (`docker compose up -d`). Дальше пользователей можно
+создавать уже из UI кабинета (страница «Пользователи», доступна только `admin`).
+
+## Очистка старых заявок
+
+Удаляет заявки старше `RETENTION_DAYS` дней (и их логи). `RETENTION_DAYS=0` —
+очистка отключена (ничего не делает).
+
+```bash
+# локально
 python scripts/cleanup.py
+
+# docker
+docker compose exec api python scripts/cleanup.py
 ```
 
 ## Кабинет (React SPA)
@@ -113,5 +143,11 @@ python scripts/cleanup.py
 ## Тесты
 
 ```bash
+cd backend
+source .venv/bin/activate   # если venv уже создан
+pip install -e ".[dev]"      # установить dev-зависимости (pytest, pytest-asyncio)
 pytest
 ```
+
+Тесты запускаются локально (нужен venv + dev-зависимости). В Docker-образ
+они не входят.

@@ -8,6 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Устанавливаем зависимости (копируем только метаданные для кэша слоёв)
 COPY pyproject.toml README.md ./
 COPY app ./app
+COPY scripts ./scripts
 RUN pip install --no-cache-dir .
 
 EXPOSE 3000
