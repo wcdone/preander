@@ -1,0 +1,50 @@
+{
+  "reg_id": 1234567,
+  "main": {
+    "product": "R001",
+    "creditsum": 20000,
+    "creditterm": 30,
+    "surname": "Иванова",
+    "name": "Мария",
+    "midname": "Ивановна",
+    "phone": "79000000000",
+    "email": null,
+    "series": "0000",
+    "number": "000000",
+    "docdate": "2000-01-01T00:00:00+07:00",
+    "docorg": "ОРГАН ВЫДАЧИ ДОКУМЕНТА",
+    "birthplace": "МЕСТО РОЖДЕНИЯ",
+    "birthdate": "2000-01-01T00:00:00+07:00",
+    "gender": 2,
+    "smscode": "00000",
+    "addresses": [
+      {
+        "index": "000000",
+        "address_type": 0,
+        "region_name": "Регион",
+        "city_name": "Город",
+        "street_name": "Улица",
+        "house": "1"
+      }
+    ],
+    "typework": 9,
+    "salary": 50000,
+    "lids": {
+      "utm_source": "example",
+      "lid_status": "taken_given"
+    },
+    "account": { "type": "sbp" },
+    "device_info": {
+      "user_agent": "Mozilla/5.0 ...",
+      "ip_address": "0.0.0.0"
+    },
+    "scans": [
+      { "type": 1, "path": "https://example.com/api/v1/get_photo/0000000/1" }
+    ]
+  },
+  "dbrain": {
+    "service_answer": {
+      "dbrain": { "photos": [] }
+    }
+  }
+}

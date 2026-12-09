@@ -65,57 +65,14 @@ docker-compose.yml
 
 ### Контейнер (тело запроса)
 
-```json
-{
-  "reg_id": 1283863,
-  "main": {
-    "product": "R001",
-    "creditsum": 20000,
-    "creditterm": 30,
-    "surname": "Тихонов",
-    "name": "Валерий",
-    "midname": "Сергеевич",
-    "phone": "79501662702",
-    "email": null,
-    "series": "9424",
-    "number": "211676",
-    "docdate": "2025-02-27T00:00:00+07:00",
-    "docorg": "МВД ПО УДМУРТСКОЙ РЕСП.",
-    "birthplace": "с. Алнаши",
-    "birthdate": "2004-09-21T00:00:00+07:00",
-    "gender": 1,
-    "smscode": "44503",
-    "addresses": [
-      {
-        "index": "427793",
-        "address_type": 0,
-        "region_name": "Удмуртская респ",
-        "city_name": "Можга",
-        "street_name": "Кирова",
-        "house": "42"
-      }
-    ],
-    "typework": 8,
-    "salary": 53000,
-    "lids": {
-      "utm_source": "mobile-googleplay",
-      "lid_status": "taken_given"
-    },
-    "account": { "type": "sbp" },
-    "device_info": {
-      "user_agent": "Mozilla/5.0 ...",
-      "ip_address": "78.85.5.165"
-    },
-    "scans": [
-      { "type": 1, "path": "https://api.moneyday.su/api/v1/get_photo_from_s3/1283863/1" }
-    ]
-  },
-  "dbrain": {
-    "service_answer": {
-      "dbrain": { "photos": [] }
-    }
-  }
-}
+Полный пример — [`examples/container.json`](examples/container.json) (данные анонимизированы).
+
+```bash
+# можно сразу использовать как тело запроса:
+curl -X POST http://localhost:3000/api/v1/requests \
+  -H "Authorization: Bearer ${INGEST_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d @examples/container.json
 ```
 
 Поля:
@@ -130,7 +87,7 @@ docker-compose.yml
 curl -X POST http://localhost:3000/api/v1/requests \
   -H "Authorization: Bearer ${INGEST_TOKEN}" \
   -H "Content-Type: application/json" \
-  -d @container.json
+  -d @examples/container.json
 ```
 
 ### Ответ
