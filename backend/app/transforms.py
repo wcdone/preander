@@ -6,6 +6,8 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Union
 
+from .validation import validate_create_payload
+
 Container = dict[str, Any]
 
 
@@ -19,8 +21,21 @@ def _noop_identity(container: Container) -> Container:
     return container
 
 
-# ПОКА ОДНА ЗАГЛУШКА. Список реальных функций — TODO §12.7.
+def _validate_create_request(container: Container) -> Container:
+    """Предварительная валидация тела create (container.main) по формату Спутника.
+
+    При наличии ошибок поднимает ValueError — конвейер уходит в
+    «ошибка трансформации», менеджер видит текст ошибки в кабинете.
+    """
+    errors = validate_create_payload(container.get("main"))
+    if errors:
+        raise ValueError("; ".join(errors))
+    return container
+
+
+# Цепочка трансформаций (выполняются последовательно).
 transforms: list[TransformFn] = [
+    TransformFn("validate_create_request", _validate_create_request),
     TransformFn("noop_identity", _noop_identity),
 ]
 
