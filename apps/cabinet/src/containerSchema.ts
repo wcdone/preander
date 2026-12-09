@@ -80,13 +80,13 @@ export const MAIN_FIELDS: FieldDef[] = [
   { key: 'typework', label: 'Вид деятельности', type: 'select', required: true, options: TYPEWORK_OPTIONS },
   { key: 'placework', label: 'Место работы', type: 'text' },
   { key: 'occupation', label: 'Должность', type: 'text' },
-  { key: 'salary', label: 'Доход', type: 'number', required: true },
+  { key: 'salary', label: 'Доход', type: 'number' },
   { key: 'extsalary', label: 'Доп. доход', type: 'number' },
   { key: 'expenses', label: 'Расходы', type: 'number' },
-  { key: 'consent_thirdparty', label: 'Согласие на взаимодействие с третьими лицами', type: 'boolean', required: true },
-  { key: 'consent_recurrent', label: 'Согласие на рекуррентные платежи', type: 'boolean', required: true },
+  { key: 'consent_thirdparty', label: 'Согласие на взаимодействие с третьими лицами', type: 'boolean' },
+  { key: 'consent_recurrent', label: 'Согласие на рекуррентные платежи', type: 'boolean' },
   { key: 'consent_smsinfo', label: 'Согласие на смс-информирование', type: 'boolean' },
-  { key: 'consent_pko_agree', label: 'Согласие на запрос БКИ', type: 'boolean', required: true },
+  { key: 'consent_pko_agree', label: 'Согласие на запрос БКИ', type: 'boolean' },
 ];
 
 /** Вложенные объекты main. */

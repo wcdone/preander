@@ -125,8 +125,14 @@ def test_wrong_types():
     m = valid_main()
     m["creditsum"] = "abc"
     m["gender"] = "М"
-    m["consent_thirdparty"] = "да"
     errors = validate_create_payload(m)
     assert any("creditsum" in e for e in errors)
     assert any("gender" in e for e in errors)
-    assert any("consent_thirdparty" in e for e in errors)
+
+
+def test_numeric_strings_accepted():
+    # gender/typework из формы приходят строками (select) — валидация их принимает.
+    m = valid_main()
+    m["gender"] = "2"
+    m["typework"] = "8"
+    assert validate_create_payload(m) == []

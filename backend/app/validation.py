@@ -27,10 +27,6 @@ REQUIRED_MAIN: dict[str, str] = {
     "docorgcode": "str",
     "docorg": "str",
     "typework": "int",
-    "salary": "number",
-    "consent_thirdparty": "bool",
-    "consent_recurrent": "bool",
-    "consent_pko_agree": "bool",
 }
 
 # --- Обязательные поля каждого элемента addresses ---
@@ -43,14 +39,30 @@ def _missing(v: Any) -> bool:
 
 
 def _check_type(name: str, value: Any, expected: str) -> str | None:
-    if expected == "str" and not isinstance(value, str):
-        return f"Поле {name} должно быть строкой"
-    if expected == "number" and (isinstance(value, bool) or not isinstance(value, (int, float))):
-        return f"Поле {name} должно быть числом"
-    if expected == "int" and (isinstance(value, bool) or not isinstance(value, int)):
+    if expected == "str":
+        return None if isinstance(value, str) else f"Поле {name} должно быть строкой"
+    if expected == "bool":
+        return None if isinstance(value, bool) else f"Поле {name} должно быть булевым"
+    if expected == "int":
+        if isinstance(value, bool):
+            return f"Поле {name} должно быть целым числом"
+        if isinstance(value, int):
+            return None
+        if isinstance(value, str) and value.strip().isdigit():
+            return None
         return f"Поле {name} должно быть целым числом"
-    if expected == "bool" and not isinstance(value, bool):
-        return f"Поле {name} должно быть булевым"
+    if expected == "number":
+        if isinstance(value, bool):
+            return f"Поле {name} должно быть числом"
+        if isinstance(value, (int, float)):
+            return None
+        if isinstance(value, str):
+            try:
+                float(value)
+                return None
+            except ValueError:
+                pass
+        return f"Поле {name} должно быть числом"
     return None
 
 

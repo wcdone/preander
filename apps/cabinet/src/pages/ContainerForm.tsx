@@ -34,6 +34,11 @@ function fromInputValue(field: FieldDef, v: FieldValue): unknown {
   if (field.type === 'boolean') return !!v;
   if (v === '') return undefined;
   if (field.type === 'number') return Number(v);
+  // select (gender, typework) — числовые перечисления, сохраняем как int.
+  if (field.type === 'select') {
+    const n = Number(v);
+    return Number.isInteger(n) ? n : v;
+  }
   return v;
 }
 
