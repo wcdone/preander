@@ -59,6 +59,14 @@ def is_duplicate_error(body: Any) -> bool:
     return bool(re.search(r"уже существует|существует", text, re.IGNORECASE))
 
 
+def _status_zero(body: Any) -> bool:
+    """Спутник вернул бизнес-ошибку (status == 0; число или строка)."""
+    if not isinstance(body, dict):
+        return False
+    s = body.get("status")
+    return s == 0 or s == "0"
+
+
 async def process_request(request_id: ObjectId) -> None:
     """Обработка одной заявки после claim. Lease освобождается в finally."""
     col = get_db()["requests"]
@@ -118,9 +126,18 @@ async def process_request(request_id: ObjectId) -> None:
         create_response: dict[str, Any] | None = None
         for attempt in range(1, config.worker.send_max_attempts + 1):
             http = await sputnik.post("/api/rest/request/create", create_body, "create")
+            body = http["body"] if isinstance(http["body"], dict) else None
+
             if _is_http_2xx(http["http_code"]):
-                create_response = http["body"] if isinstance(http["body"], dict) else None
+                create_response = body
                 break
+
+            # Бизнес-ответ status:0 может прийти и с HTTP 4xx (напр. 400 «уже существует») —
+            # это терминально, ретраить бессмысленно.
+            if _status_zero(body):
+                create_response = body
+                break
+
             if attempt < config.worker.send_max_attempts:
                 await asyncio.sleep(config.worker.retry_delay_ms / 1000)
 
@@ -128,7 +145,7 @@ async def process_request(request_id: ObjectId) -> None:
             await update_request(request_id, {"status": Status.SPUTNIK_TRANSFER_ERROR})
             return
 
-        if create_response.get("status") == 0:
+        if _status_zero(create_response):
             duplicate = is_duplicate_error(create_response)
             await update_request(request_id, {
                 "status": Status.SPUTNIK_DUPLICATE if duplicate else Status.SPUTNIK_VALIDATION_ERROR,

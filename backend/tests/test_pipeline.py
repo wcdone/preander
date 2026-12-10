@@ -1,4 +1,4 @@
-from app.pipeline import build_create_body, build_dbrain_body, is_duplicate_error
+from app.pipeline import build_create_body, build_dbrain_body, is_duplicate_error, _status_zero
 
 CONTAINER = {
     "reg_id": 1283863,
@@ -69,3 +69,26 @@ def test_is_duplicate_error_ignores_validation_error():
 
 def test_is_duplicate_error_ignores_no_errors():
     assert is_duplicate_error({"status": 0, "errors": None}) is False
+
+
+def test_status_zero_number_and_string():
+    assert _status_zero({"status": 0}) is True
+    assert _status_zero({"status": "0"}) is True
+    assert _status_zero({"status": 1}) is False
+    assert _status_zero({"status": "1"}) is False
+    assert _status_zero({"status": None}) is False
+    assert _status_zero(None) is False
+    assert _status_zero("not a dict") is False
+
+
+def test_real_duplicate_400_body():
+    """Реальный ответ Спутника: HTTP 400 + status:0 + «уже существует»."""
+    body = {
+        "status": 0,
+        "responseDate": "2026-12-10 18:36:39",
+        "id": None,
+        "peopleMainId": None,
+        "errors": [{"errortext": "Такой пользователь уже существует"}],
+    }
+    assert _status_zero(body) is True
+    assert is_duplicate_error(body) is True
