@@ -210,3 +210,21 @@ export interface UsersResponse {
 export interface UpdateUserResponse {
   ok: boolean;
 }
+
+/** Подсказка адреса (suggest/address). */
+export interface DadataSuggestion {
+  value: string;
+  unrestricted_value?: string;
+  data: Record<string, unknown>;
+}
+
+/** Ответ GET /dadata/suggest. */
+export interface DadataSuggestResponse {
+  suggestions: DadataSuggestion[];
+}
+
+/** Ответ POST /dadata/clean. */
+export interface DadataCleanResponse {
+  address: Record<string, unknown>;
+  errors: string[];
+}

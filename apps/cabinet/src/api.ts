@@ -1,6 +1,8 @@
 import { useAuthStore } from './auth';
 import type {
   Container,
+  DadataCleanResponse,
+  DadataSuggestResponse,
   ListParams,
   LoginResponse,
   LogsResponse,
@@ -160,6 +162,17 @@ export const api = {
 
   previewScan(url: string): Promise<Blob> {
     return requestBlob(`/scans/preview?url=${encodeURIComponent(url)}`);
+  },
+
+  dadataSuggest(query: string): Promise<DadataSuggestResponse> {
+    return request<DadataSuggestResponse>(`/dadata/suggest?query=${encodeURIComponent(query)}`);
+  },
+
+  dadataClean(query: string, addressType: number): Promise<DadataCleanResponse> {
+    return request<DadataCleanResponse>('/dadata/clean', {
+      method: 'POST',
+      body: JSON.stringify({ query, address_type: addressType }),
+    });
   },
 
   listUsers(): Promise<UsersResponse> {

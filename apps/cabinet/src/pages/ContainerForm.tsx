@@ -7,6 +7,7 @@ import {
   OBJECT_GROUPS,
   type FieldDef,
 } from '../containerSchema';
+import AddressEditor from './AddressEditor';
 
 interface Props {
   requestId: string;
@@ -161,6 +162,10 @@ export default function ContainerForm({ requestId, onClose, onSaved }: Props) {
     });
   }
 
+  function setCollection(collKey: string, items: Record<string, FieldValue>[]) {
+    setState((s) => (s ? { ...s, collections: { ...s.collections, [collKey]: items } } : s));
+  }
+
   async function handleSave() {
     if (!state) return;
     setError(null);
@@ -293,33 +298,39 @@ export default function ContainerForm({ requestId, onClose, onSaved }: Props) {
                 ) : (
                   <h3>{c.label}</h3>
                 )}
-                {isOpen && (
-                  <>
-                    {state.collections[c.key].map((item, idx) => (
-                      <div className="collection-item" key={idx}>
-                        <div className="form-grid">
-                          {c.fields.map((f) => (
-                            <FieldInput
-                              key={f.key}
-                              field={f}
-                              value={item[f.key]}
-                              onChange={(v) => setCollectionItem(c.key, idx, f.key, v)}
-                            />
-                          ))}
+                {isOpen &&
+                  (c.custom === 'address' ? (
+                    <AddressEditor
+                      items={state.collections[c.key]}
+                      onChange={(items) => setCollection(c.key, items)}
+                    />
+                  ) : (
+                    <>
+                      {state.collections[c.key].map((item, idx) => (
+                        <div className="collection-item" key={idx}>
+                          <div className="form-grid">
+                            {c.fields.map((f) => (
+                              <FieldInput
+                                key={f.key}
+                                field={f}
+                                value={item[f.key]}
+                                onChange={(v) => setCollectionItem(c.key, idx, f.key, v)}
+                              />
+                            ))}
+                          </div>
+                          <button
+                            className="btn btn-danger"
+                            onClick={() => removeCollectionItem(c.key, idx)}
+                          >
+                            Удалить
+                          </button>
                         </div>
-                        <button
-                          className="btn btn-danger"
-                          onClick={() => removeCollectionItem(c.key, idx)}
-                        >
-                          Удалить
-                        </button>
-                      </div>
-                    ))}
-                    <button className="btn" onClick={() => addCollectionItem(c.key, c.fields)}>
-                      + Добавить
-                    </button>
-                  </>
-                )}
+                      ))}
+                      <button className="btn" onClick={() => addCollectionItem(c.key, c.fields)}>
+                        + Добавить
+                      </button>
+                    </>
+                  ))}
               </div>
             );
           })}

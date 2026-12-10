@@ -34,6 +34,8 @@ export interface CollectionDef {
   label: string;
   fields: FieldDef[];
   collapsible?: boolean;
+  /** Специальный рендеринг (addresses — карточки + модалка с Дадатой). */
+  custom?: 'address';
 }
 
 const TYPEWORK_OPTIONS: FieldOption[] = [
@@ -59,6 +61,12 @@ const SCAN_TYPE_OPTIONS: FieldOption[] = [
   { value: '34', label: '34 — Селфи' },
   { value: '36', label: '36 — Страница с пропиской' },
   { value: '9', label: '9 — Скан банковской карты' },
+];
+
+export const ADDRESS_TYPE_OPTIONS: FieldOption[] = [
+  { value: '0', label: '0 — Адрес регистрации' },
+  { value: '1', label: '1 — Адрес проживания' },
+  { value: '2', label: '2 — Адрес места работы' },
 ];
 
 /** Плоские поля main (в порядке документа). required = красная рамка. */
@@ -146,6 +154,32 @@ export const OBJECT_GROUPS: ObjectGroupDef[] = [
   },
 ];
 
+/** Поля одного адреса (addresses[]). Редактируются через модалку с Дадатой. */
+export const ADDRESS_FIELDS: FieldDef[] = [
+  { key: 'index', label: 'Индекс', type: 'text' },
+  { key: 'address_type', label: 'Тип адреса', type: 'select', options: ADDRESS_TYPE_OPTIONS },
+  { key: 'region_short', label: 'Регион (код)', type: 'text' },
+  { key: 'region_name', label: 'Регион', type: 'text' },
+  { key: 'region', label: 'Регион (ФИАС)', type: 'text' },
+  { key: 'area_name', label: 'Район', type: 'text' },
+  { key: 'area', label: 'Район (ФИАС)', type: 'text' },
+  { key: 'area_ext', label: 'Район (тип)', type: 'text' },
+  { key: 'city_name', label: 'Город', type: 'text' },
+  { key: 'city', label: 'Город (ФИАС)', type: 'text' },
+  { key: 'city_ext', label: 'Город (тип)', type: 'text' },
+  { key: 'place_name', label: 'Нас. пункт', type: 'text' },
+  { key: 'place', label: 'Нас. пункт (ФИАС)', type: 'text' },
+  { key: 'place_ext', label: 'Нас. пункт (тип)', type: 'text' },
+  { key: 'street_name', label: 'Улица', type: 'text' },
+  { key: 'street', label: 'Улица (ФИАС)', type: 'text' },
+  { key: 'street_ext', label: 'Улица (тип)', type: 'text' },
+  { key: 'house', label: 'Дом', type: 'text' },
+  { key: 'house_guid', label: 'Дом (ФИАС)', type: 'text' },
+  { key: 'corpus', label: 'Корпус', type: 'text' },
+  { key: 'building', label: 'Строение', type: 'text' },
+  { key: 'flat', label: 'Квартира', type: 'text' },
+];
+
 /** Коллекции main. */
 export const COLLECTIONS: CollectionDef[] = [
   {
@@ -162,5 +196,12 @@ export const COLLECTIONS: CollectionDef[] = [
       { key: 'type', label: 'Тип фото', type: 'select', options: SCAN_TYPE_OPTIONS },
       { key: 'path', label: 'Путь к фото', type: 'text', preview: true },
     ],
+  },
+  {
+    key: 'addresses',
+    label: 'Адреса',
+    collapsible: true,
+    fields: ADDRESS_FIELDS,
+    custom: 'address',
   },
 ];

@@ -93,6 +93,20 @@ class _Gnivc:
     token_ttl_seconds = _int("GNIVC_TOKEN_TTL_SECONDS", 3600)
 
 
+class _Dadata:
+    token = _str("DADATA_TOKEN", "")
+    secret = _str("DADATA_SECRET", "")
+    suggest_url = _str(
+        "DADATA_SUGGEST_URL",
+        "https://suggestions.dadata.ru/suggestions/api/4_1/rs/suggest/address",
+    )
+    clean_url = _str(
+        "DADATA_CLEAN_URL",
+        "https://cleaner.dadata.ru/api/v1/clean/address",
+    )
+    http_timeout_ms = _int("DADATA_HTTP_TIMEOUT_MS", 10000)
+
+
 class _Config:
     env = ENV
     log_level = _str("LOG_LEVEL", "info")
@@ -102,6 +116,7 @@ class _Config:
     worker = _Worker
     cabinet = _Cabinet
     gnivc = _Gnivc
+    dadata = _Dadata
     retention_days = _int("RETENTION_DAYS", 0)
 
 

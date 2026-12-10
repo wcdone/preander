@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST
 
 from ..config import config
+from ..dadata import map_dadata_to_address, validate_address
 from ..db import close_db, connect_db, ensure_indexes, get_db
 from ..logger import logger
 from ..metrics import INGEST_TOTAL, refresh_status_gauges, render_metrics
@@ -483,6 +484,88 @@ async def scan_preview(req: Request):
             await client.aclose()
 
     return StreamingResponse(iter_file(), media_type=content_type)
+
+
+# ---------- Дадата (подсказки и стандартизация адресов) ----------
+
+@app.get("/api/cabinet/dadata/suggest")
+async def dadata_suggest(req: Request):
+    _, err = await require_auth(req)
+    if err:
+        return _auth_error(err)
+
+    query = req.query_params.get("query", "").strip()
+    if not query:
+        return JSONResponse(status_code=400, content={"error": "query is required"})
+    if not config.dadata.token:
+        return JSONResponse(status_code=500, content={"error": "DADATA_TOKEN не задан"})
+
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Token {config.dadata.token}",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=config.dadata.http_timeout_ms / 1000
+        ) as client:
+            resp = await client.post(
+                config.dadata.suggest_url,
+                json={"query": query, "count": 10},
+                headers=headers,
+            )
+    except httpx.HTTPError as exc:
+        return JSONResponse(status_code=502, content={"error": f"dadata: {exc}"})
+
+    if resp.status_code != 200:
+        return JSONResponse(status_code=502, content={"error": f"dadata HTTP {resp.status_code}"})
+
+    return {"suggestions": resp.json().get("suggestions", [])}
+
+
+@app.post("/api/cabinet/dadata/clean")
+async def dadata_clean(req: Request):
+    _, err = await require_auth(req)
+    if err:
+        return _auth_error(err)
+
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    query = str(body.get("query", "")).strip()
+    address_type = body.get("address_type")
+    if not query:
+        return JSONResponse(status_code=400, content={"error": "query is required"})
+    if address_type not in (0, 1, 2):
+        return JSONResponse(status_code=400, content={"error": "address_type должен быть 0/1/2"})
+    if not config.dadata.token:
+        return JSONResponse(status_code=500, content={"error": "DADATA_TOKEN не задан"})
+
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Token {config.dadata.token}",
+    }
+    if config.dadata.secret:
+        headers["X-Secret"] = config.dadata.secret
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=config.dadata.http_timeout_ms / 1000
+        ) as client:
+            resp = await client.post(config.dadata.clean_url, json=[query], headers=headers)
+    except httpx.HTTPError as exc:
+        return JSONResponse(status_code=502, content={"error": f"dadata: {exc}"})
+
+    if resp.status_code != 200:
+        return JSONResponse(status_code=502, content={"error": f"dadata HTTP {resp.status_code}"})
+
+    arr = resp.json()
+    data = arr[0] if isinstance(arr, list) and arr else {}
+    address = map_dadata_to_address(data, address_type)
+    errors = validate_address(address)
+    return {"address": address, "errors": errors}
 
 
 # ---------- Управление пользователями (только admin) ----------
