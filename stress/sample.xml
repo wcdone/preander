@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<resultset statement="SELECT model_id, url, body FROM http_logs" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+ <row>
+  <field name="model_id">1000001</field>
+  <field name="url">https://lk2.moneyday.su/api/rest/dbrain/request</field>
+  <field name="body">{"reg_id":1000001,"creditrequest_id":1000001,"peoplemain_id":1000001,"service_answer":{"dbrain":{"photos":[]}}}</field>
+ </row>
+ <row>
+  <field name="model_id">1000001</field>
+  <field name="url">https://lk2.moneyday.su/api/rest/request/create</field>
+  <field name="body">{"product":"R001","creditsum":20000,"creditterm":30,"surname":"Тестов","name":"Тест","midname":"Тестович","phone":"70000000000","email":null,"series":"0000","number":"000000","docdate":"1990-01-01T00:00:00+07:00","docorg":"ТЕСТОВЫЙ ОРГАН","docorgcode":"000-000","birthplace":"Тестовый регион","birthdate":"1990-01-01T00:00:00+07:00","placework":null,"gender":1,"consent_thirdparty":true,"consent_recurrent":false,"consent_pko_agree":true,"smscode":"0000","addresses":[{"index":"000000","address_type":0,"region_short":0,"region_name":"Тестовый регион","house":"1"}],"typework":8,"salary":100000,"lids":{"utm_source":"direct","lid_status":"taken_given"},"services":[{"code":"INSURANCE"}],"account":{"type":"sbp"},"device_info":{"user_agent":"test-agent","ip_address":"127.0.0.1"},"scans":[{"type":1,"path":"https://example.com/photo/1"}]}</field>
+ </row>
+ <row>
+  <field name="model_id">1000002</field>
+  <field name="url">https://lk2.moneyday.su/api/rest/dbrain/request</field>
+  <field name="body">{"reg_id":1000002,"creditrequest_id":1000002,"peoplemain_id":1000002,"service_answer":{"dbrain":{"photos":[]}}}</field>
+ </row>
+ <row>
+  <field name="model_id">1000002</field>
+  <field name="url">https://lk2.moneyday.su/api/rest/request/create</field>
+  <field name="body">{"product":"R001","creditsum":30000,"creditterm":24,"surname":"Примеров","name":"Пример","midname":"Примерович","phone":"70000000001","email":null,"series":"1111","number":"111111","docdate":"1991-02-02T00:00:00+07:00","docorg":"ТЕСТОВЫЙ ОРГАН","docorgcode":"111-111","birthplace":"Тестовый регион","birthdate":"1991-02-02T00:00:00+07:00","placework":null,"gender":2,"consent_thirdparty":true,"consent_recurrent":false,"consent_pko_agree":true,"smscode":"1111","addresses":[{"index":"111111","address_type":0,"region_short":0,"region_name":"Тестовый регион","house":"2"}],"typework":8,"salary":110000,"lids":{"utm_source":"direct","lid_status":"taken_given"},"services":[{"code":"INSURANCE"}],"account":{"type":"sbp"},"device_info":{"user_agent":"test-agent","ip_address":"127.0.0.1"},"scans":[{"type":1,"path":"https://example.com/photo/2"}]}</field>
+ </row>
+</resultset>
