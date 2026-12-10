@@ -83,7 +83,7 @@ export default function ListPage() {
 
   const data = query.data?.items ?? [];
   const isLoading = query.isLoading && !query.data;
-  const isRefetching = query.isFetching && query.data;
+  const isRefetching = query.isFetching && query.data !== undefined;
   const error = query.error;
 
   return (
@@ -94,6 +94,9 @@ export default function ListPage() {
           <div className="subtitle">Заявки</div>
         </div>
         <div className="topbar-actions">
+          <button className="btn" onClick={() => query.refetch()} disabled={isRefetching}>
+            {isRefetching ? 'Обновление…' : 'Обновить'}
+          </button>
           {isAdmin && (
             <Link to="/users" className="btn">
               Пользователи
