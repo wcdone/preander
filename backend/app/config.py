@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import socket
 
 from dotenv import load_dotenv
 
@@ -64,7 +65,8 @@ class _Sputnik:
 
 
 class _Worker:
-    worker_id = _str("WORKER_ID", "worker-1")
+    # ID воркера. Пусто = hostname контейнера (уникален при docker compose --scale).
+    worker_id = _str("WORKER_ID", "") or socket.gethostname()
     poll_interval_ms = _int("WORKER_POLL_INTERVAL_MS", 1000)
     lease_timeout_ms = _int("LEASE_TIMEOUT_MS", 60000)
     transform_max_attempts = _int("TRANSFORM_MAX_ATTEMPTS", 3)
