@@ -94,7 +94,7 @@ async def _get_inn(container: Container, ctx: TransformContext) -> Container:
 # Цепочка трансформаций (выполняются последовательно).
 transforms: list[TransformFn] = [
     TransformFn("validate_create_request", _validate_create_request),
-    TransformFn("getINN", _get_inn),
+    # TransformFn("getINN", _get_inn),  # отключено — включим позднее
     TransformFn("noop_identity", _noop_identity),
 ]
 
