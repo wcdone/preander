@@ -10,12 +10,14 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 import bcrypt
+import httpx
 import jwt
 from bson import ObjectId
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST
 
 from ..config import config
@@ -418,6 +420,69 @@ async def reset_request(rid: str, req: Request):
         },
     )
     return {"ok": True, "status": Status.REPREPARING}
+
+
+@app.get("/api/cabinet/scans/preview")
+async def scan_preview(req: Request):
+    """Предпросмотр фото скана: бэкенд скачивает файл по URL и стримит его клиенту.
+
+    Фото-хост закрыт IP-whitelist (доступен только с IP бэкенда), поэтому фронт
+    не может открыть ссылку напрямую — качаем через API от имени бэкенда.
+    """
+    _, err = await require_auth(req)
+    if err:
+        return _auth_error(err)
+
+    url = req.query_params.get("url")
+    if not url:
+        return JSONResponse(status_code=400, content={"error": "url is required"})
+
+    # SSRF-защита: только http/https, опциональный whitelist хостов.
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return JSONResponse(status_code=400, content={"error": "invalid url"})
+
+    allowed_hosts = config.cabinet.photo_preview_allowed_hosts
+    if allowed_hosts and parsed.hostname not in allowed_hosts:
+        return JSONResponse(status_code=403, content={"error": "host not allowed"})
+
+    timeout = config.cabinet.photo_preview_timeout_ms / 1000
+    max_bytes = config.cabinet.photo_preview_max_bytes
+
+    client = httpx.AsyncClient(timeout=timeout, follow_redirects=False)
+    try:
+        upstream = await client.send(client.build_request("GET", url), stream=True)
+    except httpx.HTTPError as exc:
+        await client.aclose()
+        return JSONResponse(status_code=502, content={"error": f"upstream error: {exc}"})
+
+    if upstream.status_code != 200:
+        await upstream.aclose()
+        await client.aclose()
+        return JSONResponse(
+            status_code=502, content={"error": f"upstream status {upstream.status_code}"}
+        )
+
+    content_type = upstream.headers.get("content-type", "application/octet-stream")
+    content_length = upstream.headers.get("content-length")
+    if content_length and content_length.isdigit() and int(content_length) > max_bytes:
+        await upstream.aclose()
+        await client.aclose()
+        return JSONResponse(status_code=413, content={"error": "file too large"})
+
+    async def iter_file():
+        try:
+            total = 0
+            async for chunk in upstream.aiter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    break
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(iter_file(), media_type=content_type)
 
 
 # ---------- Управление пользователями (только admin) ----------

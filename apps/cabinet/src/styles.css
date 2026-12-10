@@ -568,3 +568,15 @@ tbody tr:hover {
 .collection-item .form-grid {
   margin-bottom: 8px;
 }
+.field-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.field-row .input {
+  flex: 1;
+}
+.field-error {
+  color: var(--danger);
+  font-size: 12px;
+}

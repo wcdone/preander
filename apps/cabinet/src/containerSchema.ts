@@ -19,6 +19,7 @@ export interface FieldDef {
   type: FieldType;
   required?: boolean;
   options?: FieldOption[];
+  preview?: boolean;
 }
 
 export interface ObjectGroupDef {
@@ -51,6 +52,13 @@ const TYPEWORK_OPTIONS: FieldOption[] = [
 const GENDER_OPTIONS: FieldOption[] = [
   { value: '1', label: '1 — Мужской' },
   { value: '2', label: '2 — Женский' },
+];
+
+const SCAN_TYPE_OPTIONS: FieldOption[] = [
+  { value: '1', label: '1 — Скан разворота паспорта' },
+  { value: '34', label: '34 — Селфи' },
+  { value: '36', label: '36 — Страница с пропиской' },
+  { value: '9', label: '9 — Скан банковской карты' },
 ];
 
 /** Плоские поля main (в порядке документа). required = красная рамка. */
@@ -151,8 +159,8 @@ export const COLLECTIONS: CollectionDef[] = [
     label: 'Сканы документов',
     collapsible: true,
     fields: [
-      { key: 'type', label: 'Тип фото', type: 'number' },
-      { key: 'path', label: 'Путь к фото', type: 'text' },
+      { key: 'type', label: 'Тип фото', type: 'select', options: SCAN_TYPE_OPTIONS },
+      { key: 'path', label: 'Путь к фото', type: 'text', preview: true },
     ],
   },
 ];

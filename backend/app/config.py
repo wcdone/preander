@@ -78,6 +78,9 @@ class _Worker:
 class _Cabinet:
     jwt_secret = _str("CABINET_JWT_SECRET", "dev-insecure-secret-change-me")
     ip_whitelist = _list("CABINET_IP_WHITELIST")
+    photo_preview_timeout_ms = _int("PHOTO_PREVIEW_TIMEOUT_MS", 30000)
+    photo_preview_max_bytes = _int("PHOTO_PREVIEW_MAX_BYTES", 10485760)
+    photo_preview_allowed_hosts = _list("PHOTO_PREVIEW_ALLOWED_HOSTS")
 
 
 class _Config:

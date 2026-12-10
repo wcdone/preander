@@ -72,6 +72,44 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** GET запрос, возвращающий бинарный Blob (для предпросмотра фото). */
+async function requestBlob(path: string): Promise<Blob> {
+  const token = useAuthStore.getState().token;
+
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, { headers });
+  } catch (err) {
+    throw new ApiError(0, 'Сетевая ошибка: сервер недоступен');
+  }
+
+  if (res.status === 401) {
+    useAuthStore.getState().logout();
+    throw new ApiError(401, 'Сессия истекла, выполните вход заново');
+  }
+
+  if (!res.ok) {
+    let message = res.statusText || `Ошибка ${res.status}`;
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* не JSON */
+    }
+    if (body && typeof body === 'object' && 'error' in body && typeof (body as { error: unknown }).error === 'string') {
+      message = (body as { error: string }).error;
+    }
+    throw new ApiError(res.status, message);
+  }
+
+  return res.blob();
+}
+
 export const api = {
   login(login: string, password: string): Promise<LoginResponse> {
     return request<LoginResponse>('/login', {
@@ -118,6 +156,10 @@ export const api = {
     return request<ResetResponse>(`/requests/${encodeURIComponent(id)}/reset`, {
       method: 'POST',
     });
+  },
+
+  previewScan(url: string): Promise<Blob> {
+    return requestBlob(`/scans/preview?url=${encodeURIComponent(url)}`);
   },
 
   listUsers(): Promise<UsersResponse> {

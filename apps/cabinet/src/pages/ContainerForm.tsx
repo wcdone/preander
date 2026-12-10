@@ -346,6 +346,31 @@ function FieldInput({
   onChange: (v: FieldValue) => void;
 }) {
   const requiredClass = field.required ? ' field-required' : '';
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  async function handlePreview() {
+    const url = String(value ?? '').trim();
+    if (!url || previewing) return;
+    setPreviewing(true);
+    setPreviewError(null);
+    // Открываем вкладку синхронно (в контексте клика), чтобы не сработал popup-блокер.
+    const win = window.open('', '_blank');
+    if (!win) {
+      setPreviewError('Браузер заблокировал всплывающее окно');
+      setPreviewing(false);
+      return;
+    }
+    try {
+      const blob = await api.previewScan(url);
+      win.location.href = URL.createObjectURL(blob);
+    } catch (err) {
+      win.close();
+      setPreviewError(err instanceof Error ? err.message : 'Не удалось загрузить фото');
+    } finally {
+      setPreviewing(false);
+    }
+  }
 
   if (field.type === 'boolean') {
     return (
@@ -374,6 +399,31 @@ function FieldInput({
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </select>
+      </div>
+    );
+  }
+
+  if (field.preview) {
+    return (
+      <div className={`form-field${requiredClass}`}>
+        <span className="label">{field.label}</span>
+        <div className="field-row">
+          <input
+            className="input"
+            type="text"
+            value={String(value)}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn"
+            onClick={handlePreview}
+            disabled={previewing || !String(value).trim()}
+          >
+            {previewing ? 'Загрузка…' : 'Предпросмотр'}
+          </button>
+        </div>
+        {previewError && <span className="field-error">{previewError}</span>}
       </div>
     );
   }
