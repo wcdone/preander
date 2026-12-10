@@ -83,6 +83,14 @@ class _Cabinet:
     photo_preview_allowed_hosts = _list("PHOTO_PREVIEW_ALLOWED_HOSTS")
 
 
+class _Gnivc:
+    base_url = _str("GNIVC_BASE_URL", "")
+    master_token = _str("GNIVC_MASTER_TOKEN", "")
+    document_code = _str("GNIVC_DOCUMENT_CODE", "21")
+    http_timeout_ms = _int("GNIVC_HTTP_TIMEOUT_MS", 30000)
+    token_ttl_seconds = _int("GNIVC_TOKEN_TTL_SECONDS", 3600)
+
+
 class _Config:
     env = ENV
     log_level = _str("LOG_LEVEL", "info")
@@ -91,6 +99,7 @@ class _Config:
     sputnik = _Sputnik
     worker = _Worker
     cabinet = _Cabinet
+    gnivc = _Gnivc
     retention_days = _int("RETENTION_DAYS", 0)
 
 

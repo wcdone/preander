@@ -9,11 +9,12 @@ from bson import ObjectId
 
 from .config import config
 from .db import get_db
+from .gnivc import GnivcClient
 from .logger import logger
 from .repository import release_request, update_request, write_log
 from .sputnik import SputnikClient
 from .statuses import Status
-from .transforms import run_transforms
+from .transforms import TransformContext, run_transforms
 
 
 def build_create_body(container: dict[str, Any]) -> dict[str, Any]:
@@ -71,6 +72,8 @@ async def process_request(request_id: ObjectId) -> None:
         await write_log({**entry, "request_id": request_id})
 
     sputnik = SputnikClient(log_sink)
+    gnivc = GnivcClient(log_sink)
+    ctx = TransformContext(gnivc=gnivc, log_sink=log_sink)
 
     try:
         # ---- Этап 1: трансформация ----
@@ -79,7 +82,7 @@ async def process_request(request_id: ObjectId) -> None:
         container: dict[str, Any] = doc.get("container") or {}
         transform_ok = False
         for attempt in range(1, config.worker.transform_max_attempts + 1):
-            res = await run_transforms(container, attempt)
+            res = await run_transforms(container, attempt, ctx)
             container = res["container"]
             if res["ok"]:
                 transform_ok = True
