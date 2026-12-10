@@ -24,18 +24,21 @@ function AdminRoute() {
   return <Outlet />;
 }
 
-export const router = createBrowserRouter([
-  { path: '/login', element: <LoginPage /> },
-  {
-    element: <ProtectedRoute />,
-    children: [
-      { path: '/', element: <ListPage /> },
-      { path: '/requests/:id', element: <DetailPage /> },
-      {
-        element: <AdminRoute />,
-        children: [{ path: '/users', element: <UsersPage /> }],
-      },
-    ],
-  },
-  { path: '*', element: <Navigate to="/" replace /> },
-]);
+export const router = createBrowserRouter(
+  [
+    { path: '/login', element: <LoginPage /> },
+    {
+      element: <ProtectedRoute />,
+      children: [
+        { path: '/', element: <ListPage /> },
+        { path: '/requests/:id', element: <DetailPage /> },
+        {
+          element: <AdminRoute />,
+          children: [{ path: '/users', element: <UsersPage /> }],
+        },
+      ],
+    },
+    { path: '*', element: <Navigate to="/" replace /> },
+  ],
+  { basename: '/cabinet' },
+);
