@@ -50,4 +50,5 @@
 - **Прод-развёртывание ext-worker** (отдельный заход, ветка `feature/cicd-deploy`):
   сервис `ext-worker` в `docker-compose.prod.yml` (образ `ghcr.io/wcdone/preander-extworker:${IMAGE_TAG}`,
   `env_file: .env`, без хардкода `EXT_DB_HOST`), `EXT_DB_*` в прод-`.env` (хост облачной MySQL),
-  сборка + пуш образа в CI.
+  сборка + пуш образа в CI. Туда же: `logging:`-ротация (max-size/max-file) — в dev-compose есть,
+  в prod-compose нет (иначе прод-логи растут без лимита).
