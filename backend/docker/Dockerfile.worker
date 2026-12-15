@@ -9,4 +9,12 @@ COPY pyproject.toml README.md ./
 COPY app ./app
 RUN pip install --no-cache-dir .
 
+# Непривилегированный пользователь
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
+
+# Воркер не слушает HTTP — liveness по живости процесса (PID 1)
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD python -c "import os,sys; os.kill(1,0); sys.exit(0)"
+
 CMD ["python", "-m", "app.worker"]

@@ -1,0 +1,36 @@
+# Продакшн-стек на VPS: api + worker + cabinet.
+# Mongo — на ОТДЕЛЬНОЙ машине, доступ по приватному IP через MONGO_URI (.env).
+# Образы тянутся из GHCR (см. .github/workflows/deploy.yml), тег = IMAGE_TAG из .env.
+# Наружу открыты только loopback-порты; терминация TLS — host nginx (deploy/nginx-preander.conf).
+
+services:
+  api:
+    image: ghcr.io/wcdone/preander-api:${IMAGE_TAG}
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - preander-internal
+
+  worker:
+    image: ghcr.io/wcdone/preander-worker:${IMAGE_TAG}
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      - preander-internal
+
+  cabinet:
+    image: ghcr.io/wcdone/preander-cabinet:${IMAGE_TAG}
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:3001:80"
+    networks:
+      - preander-internal
+
+networks:
+  preander-internal:
+    driver: bridge
