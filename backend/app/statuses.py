@@ -1,6 +1,8 @@
 """Статусная модель заявки (паритет со status.ts). Значения — строки в Mongo."""
 from __future__ import annotations
 
+from .ext.statuses import EXT_ALL_STATUSES, EXT_TERMINAL_ERROR_STATUSES
+
 
 class Status:
     NEW = "новая"
@@ -29,6 +31,7 @@ RESENDABLE_STATUSES = [
     Status.TRANSFORM_ERROR,
     Status.SPUTNIK_VALIDATION_ERROR,
     Status.SPUTNIK_TRANSFER_ERROR,
+    *EXT_TERMINAL_ERROR_STATUSES,
 ]
 
 # Терминальные статусы ошибок (не требуют дальнейшей обработки).
@@ -69,4 +72,5 @@ ALL_STATUSES = [
     Status.SPUTNIK_TRANSFER_ERROR,
     Status.SPUTNIK_DUPLICATE,
     Status.REPREPARING,
+    *EXT_ALL_STATUSES,
 ]

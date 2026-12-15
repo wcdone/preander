@@ -23,6 +23,17 @@ services:
     networks:
       - preander-net
 
+  ext-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.extworker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
+    networks:
+      - preander-net
+
   cabinet:
     build:
       context: ..

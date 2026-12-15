@@ -32,3 +32,17 @@
   добавить add/remove для адресов: `index`, `address_type`, `region_short`,
   `region_name`, `region`, `area_*`, `city_*`, `place_*`, `street_*`, `house`,
   `house_guid`, `corpus`, `building`, `flat`.
+
+## Ext-worker — следующие задачи (после реализации воркера)
+
+- **Трансформация стандартизации адреса перед валидацией.** Ext-воркер
+  сохраняет сырые адреса (`address_reg`/`address_residence`) в `main.addresses`
+  как `{address_type, raw, region_name}`. Нужна функция трансформации в
+  `transforms.py`, которая выполняется **перед** `validate_create_request` и
+  стандартизует адрес через существующий `POST /api/cabinet/dadata/clean`
+  (FIAS-иды, `index`, `region_short`, `house`). DaData в воркере не зовём:
+  сервис может быть недоступен — контейнер обязан записаться и без
+  стандартизации. Отдельная задача, в рамки ext-воркера не входит.
+
+- **Маппинг типов фото подтверждён**: `9→1`, `34→34`, `36→36`, прочие — identity.
+  Реализуется в ext-воркере (`sputnik_scan_type()`).
