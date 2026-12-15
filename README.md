@@ -28,11 +28,11 @@
 ```bash
 # 1. Сеть + MongoDB
 docker network create preander-net 2>/dev/null || true
-cd mongo && cp .env.example .env   # вписать пароли (или сгенерировать)
+cd mongo && cp .env.example .env   # dev-пароли уже прописаны, менять не нужно
 docker compose up -d
 
 # 2. Тестовая MySQL (БД aperkon3_mday + юзер preander) — источник ext-воркера
-cd ../mysql && cp .env.example .env   # MYSQL_PASSWORD = EXT_DB_PASS из .env.dev
+cd ../mysql && cp .env.example .env   # dev-пароль уже прописан (preander-dev)
 docker compose up -d
 #   опционально: наполнить data.sql (схема + INSERT-ы) и залить в БД:
 #   ./import.sh

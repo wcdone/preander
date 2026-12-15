@@ -8,7 +8,7 @@
 
 ```bash
 cd ~/src/preander/mysql
-cp .env.example .env          # вписать/сгенерировать пароли
+cp .env.example .env          # dev-пароли уже прописаны (preander-dev), менять не нужно
 docker network create preander-net   # если сети ещё нет
 docker compose up -d
 ```
