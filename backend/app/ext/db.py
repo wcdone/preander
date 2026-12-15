@@ -1,8 +1,8 @@
 """Async-клиент внешней MySQL (aiomysql, DictCursor) для ext-воркера.
 
-Подключение к внешней БД сервиса регистрации (`aperkon3_mday`, read-only).
-Используется только для чтения: выборка регистраций и связанных данных
-(visitors / params / agreements / files / http_logs).
+Read-only. Для throughput связанные данные выбираются БУЛКОМ (IN (...)) на весь
+батч, а не по одной регистрации (см. TZ §11 «bulk-fetch»): на батч — ~6 запросов
+вместо 6 × размер батча.
 """
 from __future__ import annotations
 
@@ -14,6 +14,10 @@ from ..config import config
 from ..logger import logger
 
 _pool: aiomysql.Pool | None = None
+
+# Хвосты URL Спутника, по которым читаем http_logs (create + dbrain).
+_URL_CREATE = "%/api/rest/request/create"
+_URL_DBRAIN = "%/api/rest/dbrain/request"
 
 
 def _require() -> aiomysql.Pool:
@@ -47,15 +51,7 @@ async def close() -> None:
     _pool = None
 
 
-async def _fetch_one(sql: str, args: tuple[Any, ...]) -> dict | None:
-    pool = _require()
-    async with pool.acquire() as conn:
-        async with conn.cursor() as cur:
-            await cur.execute(sql, args)
-            return await cur.fetchone()
-
-
-async def _fetch_all(sql: str, args: tuple[Any, ...]) -> list[dict]:
+async def _fetch_all(sql: str, args: tuple[Any, ...] = ()) -> list[dict]:
     pool = _require()
     async with pool.acquire() as conn:
         async with conn.cursor() as cur:
@@ -63,51 +59,62 @@ async def _fetch_all(sql: str, args: tuple[Any, ...]) -> list[dict]:
             return await cur.fetchall()
 
 
-async def fetch_candidate_ids(cursor_id: int, step: int, batch: int) -> list[int]:
-    rows = await _fetch_all(
-        "SELECT id FROM registrations WHERE current_step=%s AND id>%s ORDER BY id LIMIT %s",
-        (step, cursor_id, batch),
-    )
-    return [int(row["id"]) for row in rows]
+def _in(ids: list[int]) -> str:
+    """Строка плейсхолдеров `%s,%s,...` для IN (...)."""
+    return ",".join(["%s"] * len(ids))
 
 
-async def fetch_registration(reg_id: int) -> dict | None:
-    return await _fetch_one("SELECT * FROM registrations WHERE id=%s", (reg_id,))
-
-
-async def fetch_visitor(reg_id: int) -> dict | None:
-    return await _fetch_one(
-        "SELECT * FROM visitors WHERE registration_id=%s ORDER BY id DESC LIMIT 1",
-        (reg_id,),
-    )
-
-
-async def fetch_params(reg_id: int) -> dict | None:
-    return await _fetch_one(
-        "SELECT * FROM registration_params WHERE registration_id=%s ORDER BY id DESC LIMIT 1",
-        (reg_id,),
-    )
-
-
-async def fetch_agreements_text(reg_id: int) -> str | None:
-    row = await _fetch_one(
-        "SELECT agreements FROM registration_agreements WHERE registration_id=%s ORDER BY id DESC LIMIT 1",
-        (reg_id,),
-    )
-    return row["agreements"] or None if row else None
-
-
-async def fetch_files(reg_id: int) -> list[dict]:
+async def fetch_registrations(lo: int, hi: int, step: int) -> list[dict]:
+    """Регистрации current_step=step в id-диапазоне (lo, hi], по возрастанию id."""
     return await _fetch_all(
-        "SELECT type, path FROM registration_files WHERE registration_id=%s ORDER BY id",
-        (reg_id,),
+        "SELECT * FROM registrations WHERE current_step=%s AND id>%s AND id<=%s ORDER BY id",
+        (step, lo, hi),
     )
 
 
-async def fetch_http_logs(reg_id: int) -> list[dict]:
+async def fetch_visitors(ids: list[int]) -> list[dict]:
+    if not ids:
+        return []
     return await _fetch_all(
-        "SELECT id,url,method,status,body,body_response FROM http_logs "
-        "WHERE model_id=%s AND (url LIKE '%/api/rest/request/create' "
-        "OR url LIKE '%/api/rest/dbrain/request') ORDER BY id",
-        (reg_id,),
+        f"SELECT * FROM visitors WHERE registration_id IN ({_in(ids)}) ORDER BY id",
+        tuple(ids),
+    )
+
+
+async def fetch_params(ids: list[int]) -> list[dict]:
+    if not ids:
+        return []
+    return await _fetch_all(
+        f"SELECT * FROM registration_params WHERE registration_id IN ({_in(ids)}) ORDER BY id",
+        tuple(ids),
+    )
+
+
+async def fetch_agreements(ids: list[int]) -> list[dict]:
+    if not ids:
+        return []
+    return await _fetch_all(
+        f"SELECT id, registration_id, agreements FROM registration_agreements "
+        f"WHERE registration_id IN ({_in(ids)}) ORDER BY id",
+        tuple(ids),
+    )
+
+
+async def fetch_files(ids: list[int]) -> list[dict]:
+    if not ids:
+        return []
+    return await _fetch_all(
+        f"SELECT registration_id, type, path FROM registration_files "
+        f"WHERE registration_id IN ({_in(ids)}) ORDER BY id",
+        tuple(ids),
+    )
+
+
+async def fetch_http_logs(ids: list[int]) -> list[dict]:
+    if not ids:
+        return []
+    return await _fetch_all(
+        f"SELECT id, model_id, url, method, status, body, body_response FROM http_logs "
+        f"WHERE model_id IN ({_in(ids)}) AND (url LIKE %s OR url LIKE %s) ORDER BY id",
+        (*ids, _URL_CREATE, _URL_DBRAIN),
     )

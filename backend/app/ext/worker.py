@@ -1,4 +1,10 @@
-"""Ext-воркер — импорт регистраций current_step=7 из внешней MySQL в Mongo."""
+"""Ext-воркер — импорт регистраций current_step=7 из внешней MySQL в Mongo.
+
+Bulk-оркестрация: за один тик воркер атомарно забирает id-диапазон (claim_range),
+выбирает все данные батча ~6 запросами (bulk-fetch), собирает контейнеры в памяти
+и пишет их в Mongo (идемпотентный claim). Связанные данные группируются по
+registration_id в памяти.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -19,22 +25,35 @@ def shutdown() -> None:
     running = False
 
 
-async def process_registration(reg_id: int, worker_id: str) -> bool:
-    """Обработка одной регистрации. True — обработана/уже есть; False — ошибка."""
+# ---- группировка bulk-строк по registration_id ----
+
+def _latest_by(rows: list[dict], key: str) -> dict:
+    """Последняя строка (макс. id) на ключ — для «latest per registration_id»."""
+    out: dict = {}
+    for r in rows:
+        out[r[key]] = r
+    return out
+
+
+def _latest_field(rows: list[dict], key: str, field: str) -> dict:
+    out: dict = {}
+    for r in rows:
+        out[r[key]] = r.get(field)
+    return out
+
+
+def _group_by(rows: list[dict], key: str) -> dict:
+    out: dict = {}
+    for r in rows:
+        out.setdefault(r[key], []).append(r)
+    return out
+
+
+async def process_one(reg, visitor, params, agreements_text, files, http_logs, worker_id) -> bool:
+    """Сборка контейнера из уже выбранных данных + claim + логи. True — ок."""
     try:
-        reg = await extdb.fetch_registration(reg_id)
-        if reg is None:
-            return True  # удалена из источника
-
-        visitor = await extdb.fetch_visitor(reg_id)
-        params = await extdb.fetch_params(reg_id)
-        agreements_text = await extdb.fetch_agreements_text(reg_id)
-        files = await extdb.fetch_files(reg_id)
-        http_logs = await extdb.fetch_http_logs(reg_id)
-
         container = build_container(reg, visitor, params, agreements_text, files)
         status_info = determine_status(http_logs)
-
         doc = {
             "container": container,
             "status": status_info["status"],
@@ -42,49 +61,59 @@ async def process_registration(reg_id: int, worker_id: str) -> bool:
             "peopleMainId": status_info["peopleMainId"],
             "last_error": status_info["last_error"],
         }
-
-        new_id = await extrepo.claim_ext(reg_id, doc, worker_id)
+        new_id = await extrepo.claim_ext(reg["id"], doc, worker_id)
         if new_id is None:
             return True  # уже обработан (другой воркер/ранее)
-
-        # финализация: снять lock, записать логи обмена
         await extrepo.update_ext(new_id, {"locked_by": None, "locked_at": None})
         new_log_ids = await extrepo.write_ext_logs(new_id, http_logs, [])
         if new_log_ids:
             await extrepo.update_ext(new_id, {"synced_log_ids": new_log_ids})
-
-        logger.info("ext imported", reg_id=reg_id, status=status_info["status"])
+        logger.info("ext imported", reg_id=reg["id"], status=status_info["status"])
         return True
     except Exception as err:
-        logger.error("ext process_registration failed", reg_id=reg_id, err=str(err))
+        logger.error("ext process failed", reg_id=reg.get("id"), err=str(err))
         return False
 
 
 async def tick() -> None:
     worker_id = config.ext.worker_id
-    cursor = await extrepo.get_cursor()
-    ids = await extdb.fetch_candidate_ids(cursor, config.ext.step_filter, config.ext.batch_size)
-    if not ids:
+    lo, hi = await extrepo.claim_range(config.ext.batch_size)
+
+    regs = await extdb.fetch_registrations(lo, hi, config.ext.step_filter)
+    if not regs:
         return
+
+    ids = [r["id"] for r in regs]
+    visitors = await extdb.fetch_visitors(ids)
+    params = await extdb.fetch_params(ids)
+    agreements = await extdb.fetch_agreements(ids)
+    files = await extdb.fetch_files(ids)
+    http_logs = await extdb.fetch_http_logs(ids)
+
+    visitors_by = _latest_by(visitors, "registration_id")
+    params_by = _latest_by(params, "registration_id")
+    agreements_by = _latest_field(agreements, "registration_id", "agreements")
+    files_by = _group_by(files, "registration_id")
+    logs_by = _group_by(http_logs, "model_id")
 
     sem = asyncio.Semaphore(config.ext.concurrency)
 
-    async def bounded(reg_id: int) -> bool:
+    async def bounded(r) -> bool:
         async with sem:
-            return await process_registration(reg_id, worker_id)
+            rid = r["id"]
+            return await process_one(
+                r,
+                visitors_by.get(rid),
+                params_by.get(rid),
+                agreements_by.get(rid),
+                files_by.get(rid, []),
+                logs_by.get(rid, []),
+                worker_id,
+            )
 
-    results = await asyncio.gather(*(bounded(reg_id) for reg_id in ids), return_exceptions=True)
-
-    # сдвиг курсора: до первого неуспешного id (иначе max(id) батча)
-    first_failed = None
-    for reg_id, res in zip(ids, results):
-        if isinstance(res, Exception) or res is False:
-            first_failed = reg_id
-            break
-    new_cursor = (first_failed - 1) if first_failed is not None else max(ids)
-    await extrepo.advance_cursor(new_cursor)
-
-    logger.info("ext tick processed", batch=len(ids), cursor=new_cursor)
+    results = await asyncio.gather(*(bounded(r) for r in regs), return_exceptions=True)
+    failed = sum(1 for x in results if isinstance(x, Exception) or x is False)
+    logger.info("ext tick processed", range=(lo, hi), total=len(regs), failed=failed)
 
 
 async def reconcile(worker_id: str) -> None:
@@ -97,7 +126,7 @@ async def reconcile(worker_id: str) -> None:
             break
         req_id = doc["_id"]
         try:
-            http_logs = await extdb.fetch_http_logs(doc["reg_id"])
+            http_logs = await extdb.fetch_http_logs([doc["reg_id"]])
             status_info = determine_status(http_logs)
 
             synced = list(doc.get("synced_log_ids") or [])
@@ -128,6 +157,7 @@ async def main() -> None:
     await connect_db()
     await ensure_indexes()
     await extrepo.ensure_indexes()
+    await extrepo.ensure_cursor()
     await extdb.connect()
 
     logger.info(

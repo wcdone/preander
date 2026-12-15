@@ -43,19 +43,29 @@ async def ensure_indexes() -> None:
     # курсор — один документ {_id:"cursor"}; отдельный индекс не нужен
 
 
-async def get_cursor() -> int:
-    doc = await get_db()["ext_state"].find_one({"_id": "cursor"})
-    if doc is not None:
-        return int(doc.get("last_id", 0))
-    return config.ext.sync_from  # стартовый курсор (бэкфилл)
-
-
-async def advance_cursor(last_id: int) -> None:
+async def ensure_cursor() -> None:
+    """Инициализирует курсор от EXT_SYNC_FROM (если ещё нет)."""
     await get_db()["ext_state"].update_one(
         {"_id": "cursor"},
-        {"$set": {"last_id": last_id, "updated_at": _now()}},
+        {"$setOnInsert": {"last_id": config.ext.sync_from}},
         upsert=True,
     )
+
+
+async def claim_range(batch: int) -> tuple[int, int]:
+    """Атомарно забирает id-диапазон (lo, hi]. Диапазоны воркеров не пересекаются.
+
+    Курсор двигается EAGERLY (до обработки): если воркер упадёт посреди диапазона,
+    остаток сам не перечитается — восстановление через сброс EXT_SYNC_FROM и рестарт
+    (идемпотентный claim не даст дублей). Вызывать после ensure_cursor().
+    """
+    doc = await get_db()["ext_state"].find_one_and_update(
+        {"_id": "cursor"},
+        {"$inc": {"last_id": batch}},
+        return_document=ReturnDocument.BEFORE,
+    )
+    prev = int(doc["last_id"])
+    return prev, prev + batch
 
 
 async def claim_ext(reg_id: int, doc: dict, worker_id: str) -> ObjectId | None:
