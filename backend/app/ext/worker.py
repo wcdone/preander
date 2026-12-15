@@ -1,9 +1,10 @@
 """Ext-воркер — импорт регистраций current_step=7 из внешней MySQL в Mongo.
 
-Bulk-оркестрация: за один тик воркер атомарно забирает id-диапазон (claim_range),
-выбирает все данные батча ~6 запросами (bulk-fetch), собирает контейнеры в памяти
-и пишет их в Mongo (идемпотентный claim). Связанные данные группируются по
-registration_id в памяти.
+Двухфазный курсор (at-least-once):
+  tick():  claim_range (атомарно берём диапазон + помечаем pending)
+           → process_range (bulk-fetch + идемпотентный claim)
+           → complete_range (убираем из pending, только при успехе)
+  reap():  периодически перечитывает зависшие pending-диапазоны (упал воркер/ошибка).
 """
 from __future__ import annotations
 
@@ -25,10 +26,7 @@ def shutdown() -> None:
     running = False
 
 
-# ---- группировка bulk-строк по registration_id ----
-
 def _latest_by(rows: list[dict], key: str) -> dict:
-    """Последняя строка (макс. id) на ключ — для «latest per registration_id»."""
     out: dict = {}
     for r in rows:
         out[r[key]] = r
@@ -75,13 +73,11 @@ async def process_one(reg, visitor, params, agreements_text, files, http_logs, w
         return False
 
 
-async def tick() -> None:
-    worker_id = config.ext.worker_id
-    lo, hi = await extrepo.claim_range(config.ext.batch_size)
-
+async def process_range(lo: int, hi: int, worker_id: str) -> bool:
+    """Обрабатывает id-диапазон (lo, hi]. True — все заявки ок, False — есть неудачи."""
     regs = await extdb.fetch_registrations(lo, hi, config.ext.step_filter)
     if not regs:
-        return
+        return True
 
     ids = [r["id"] for r in regs]
     visitors = await extdb.fetch_visitors(ids)
@@ -113,7 +109,29 @@ async def tick() -> None:
 
     results = await asyncio.gather(*(bounded(r) for r in regs), return_exceptions=True)
     failed = sum(1 for x in results if isinstance(x, Exception) or x is False)
-    logger.info("ext tick processed", range=(lo, hi), total=len(regs), failed=failed)
+    logger.info("ext range processed", range=(lo, hi), total=len(regs), failed=failed)
+    return failed == 0
+
+
+async def tick() -> None:
+    worker_id = config.ext.worker_id
+    lo, hi = await extrepo.claim_range(config.ext.batch_size, worker_id)
+    ok = await process_range(lo, hi, worker_id)
+    if ok:
+        await extrepo.complete_range(lo)
+    # иначе оставляем pending — репер перечитает после lease
+
+
+async def reap(worker_id: str) -> None:
+    """Перечитывает зависшие (не завершённые) диапазоны — at-least-once."""
+    for r in await extrepo.stale_ranges(config.ext.lease_timeout_ms):
+        lo, hi = int(r["lo"]), int(r["hi"])
+        try:
+            ok = await process_range(lo, hi, worker_id)
+            if ok:
+                await extrepo.complete_range(lo)
+        except Exception as err:
+            logger.error("ext reap range failed", range=(lo, hi), err=str(err))
 
 
 async def reconcile(worker_id: str) -> None:
@@ -170,7 +188,7 @@ async def main() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, shutdown)
 
-    last_reconcile = 0.0
+    last_maint = 0.0
     try:
         while running:
             try:
@@ -179,12 +197,16 @@ async def main() -> None:
                 logger.error("ext tick error", err=str(err))
 
             now = loop.time()
-            if (now - last_reconcile) * 1000 >= config.ext.reconcile_interval_ms:
+            if (now - last_maint) * 1000 >= config.ext.reconcile_interval_ms:
                 try:
                     await reconcile(config.ext.worker_id)
                 except Exception as err:
                     logger.error("ext reconcile error", err=str(err))
-                last_reconcile = now
+                try:
+                    await reap(config.ext.worker_id)
+                except Exception as err:
+                    logger.error("ext reap error", err=str(err))
+                last_maint = now
 
             await asyncio.sleep(config.ext.poll_interval_ms / 1000)
     finally:

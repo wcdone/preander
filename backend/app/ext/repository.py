@@ -47,25 +47,59 @@ async def ensure_cursor() -> None:
     """Инициализирует курсор от EXT_SYNC_FROM (если ещё нет)."""
     await get_db()["ext_state"].update_one(
         {"_id": "cursor"},
-        {"$setOnInsert": {"last_id": config.ext.sync_from}},
+        {"$setOnInsert": {"last_id": config.ext.sync_from, "pending": []}},
         upsert=True,
     )
 
 
-async def claim_range(batch: int) -> tuple[int, int]:
-    """Атомарно забирает id-диапазон (lo, hi]. Диапазоны воркеров не пересекаются.
+async def claim_range(batch: int, worker_id: str) -> tuple[int, int]:
+    """Атомарно забирает id-диапазон (lo, hi] и помечает его pending.
 
-    Курсор двигается EAGERLY (до обработки): если воркер упадёт посреди диапазона,
-    остаток сам не перечитается — восстановление через сброс EXT_SYNC_FROM и рестарт
-    (идемпотентный claim не даст дублей). Вызывать после ensure_cursor().
+    Двухфазный курсор (at-least-once): диапазон остаётся в ext_state.pending до
+    complete_range(). Упал воркер/ошибка — репер перечитает зависший диапазон.
+    Атомарно: $inc курсора и $push в pending — одна pipeline-update.
     """
     doc = await get_db()["ext_state"].find_one_and_update(
         {"_id": "cursor"},
-        {"$inc": {"last_id": batch}},
+        [
+            {
+                "$set": {
+                    "pending": {
+                        "$concatArrays": [
+                            {"$ifNull": ["$pending", []]},
+                            [{
+                                "lo": "$last_id",
+                                "hi": {"$add": ["$last_id", batch]},
+                                "worker_id": worker_id,
+                                "claimed_at": _now(),
+                            }],
+                        ],
+                    },
+                    "last_id": {"$add": ["$last_id", batch]},
+                }
+            }
+        ],
         return_document=ReturnDocument.BEFORE,
     )
-    prev = int(doc["last_id"])
-    return prev, prev + batch
+    lo = int(doc["last_id"])
+    return lo, lo + batch
+
+
+async def complete_range(lo: int) -> None:
+    """Помечает диапазон обработанным (убирает из pending)."""
+    await get_db()["ext_state"].update_one(
+        {"_id": "cursor"},
+        {"$pull": {"pending": {"lo": lo}}},
+    )
+
+
+async def stale_ranges(lease_ms: int) -> list[dict]:
+    """Зависшие (не завершённые дольше lease) диапазоны — для перечитывания репером."""
+    doc = await get_db()["ext_state"].find_one({"_id": "cursor"})
+    if doc is None:
+        return []
+    cutoff = _now() - timedelta(milliseconds=lease_ms)
+    return [r for r in doc.get("pending", []) if r.get("claimed_at") < cutoff]
 
 
 async def claim_ext(reg_id: int, doc: dict, worker_id: str) -> ObjectId | None:
