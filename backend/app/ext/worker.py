@@ -66,7 +66,7 @@ async def process_one(reg, visitor, params, agreements_text, files, http_logs, w
         new_log_ids = await extrepo.write_ext_logs(new_id, http_logs, [])
         if new_log_ids:
             await extrepo.update_ext(new_id, {"synced_log_ids": new_log_ids})
-        logger.info("ext imported", reg_id=reg["id"], status=status_info["status"])
+        logger.debug("ext imported", reg_id=reg["id"], status=status_info["status"])
         return True
     except Exception as err:
         logger.error("ext process failed", reg_id=reg.get("id"), err=str(err))
@@ -116,20 +116,25 @@ async def process_range(lo: int, hi: int, worker_id: str) -> bool:
 async def tick() -> None:
     worker_id = config.ext.worker_id
     lo, hi = await extrepo.claim_range(config.ext.batch_size, worker_id)
+    logger.info("ext tick: claimed range", lo=lo, hi=hi)
     ok = await process_range(lo, hi, worker_id)
     if ok:
         await extrepo.complete_range(lo)
-    # иначе оставляем pending — репер перечитает после lease
+        logger.info("ext tick: range completed", lo=lo, hi=hi)
+    else:
+        logger.warn("ext tick: range left pending (reap перечитает)", lo=lo, hi=hi)
 
 
 async def reap(worker_id: str) -> None:
     """Перечитывает зависшие (не завершённые) диапазоны — at-least-once."""
     for r in await extrepo.stale_ranges(config.ext.lease_timeout_ms):
         lo, hi = int(r["lo"]), int(r["hi"])
+        logger.warn("ext reap: stale range", lo=lo, hi=hi, prev_worker=r.get("worker_id"))
         try:
             ok = await process_range(lo, hi, worker_id)
             if ok:
                 await extrepo.complete_range(lo)
+                logger.info("ext reap: range recovered", lo=lo, hi=hi)
         except Exception as err:
             logger.error("ext reap range failed", range=(lo, hi), err=str(err))
 
@@ -210,6 +215,7 @@ async def main() -> None:
 
             await asyncio.sleep(config.ext.poll_interval_ms / 1000)
     finally:
+        logger.info("Ext worker stopped")
         await extdb.close()
         await close_db()
 

@@ -3,6 +3,12 @@ services:
     image: mysql:8.4
     container_name: preander-mysql
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
     # mysql_native_password выключен в 8.4 по умолчанию — включаем,
     # иначе aiomysql/PyMySQL без cryptography не пройдёт caching_sha2_password.
     command: ["mysqld", "--mysql-native-password=ON"]
