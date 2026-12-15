@@ -30,6 +30,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
+      - EXT_DB_HOST=mysql
       - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
     networks:
       - preander-net

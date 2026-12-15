@@ -6,8 +6,9 @@
 
 ## Структура
 
-- **`backend/`** — Python-бэкенд (FastAPI): API приёма, воркер, REST кабинета, скрипты.
+- **`backend/`** — Python-бэкенд (FastAPI): API приёма, воркер, ext-воркер, REST кабинета, скрипты.
 - **`mongo/`** — MongoDB в Docker (изолированная, с auth, whitelist через SSH-туннель).
+- **`mysql/`** — тестовая MySQL (внешняя БД регистрации, источник ext-воркера) в Docker.
 - **`apps/cabinet/`** — React SPA кабинета менеджера (проксирует `/api/cabinet` на API).
 
 ## Стек
@@ -22,20 +23,31 @@
 
 - **Бэкенд (dev/prod)** — [`backend/README.md`](backend/README.md)
 - **MongoDB** — [`mongo/README.md`](mongo/README.md)
+- **MySQL (тестовая)** — [`mysql/README.md`](mysql/README.md)
 
 ```bash
-# 1. MongoDB (один раз: создать сеть + поднять БД)
+# 1. Сеть + MongoDB
 docker network create preander-net 2>/dev/null || true
 cd mongo && cp .env.example .env   # вписать пароли (или сгенерировать)
 docker compose up -d
 
-# 2. Бэкенд + кабинет (api + worker + cabinet)
-cd ../backend && cp .env.dev .env   # заполнить INGEST_TOKEN, SPUTNIK_USER/PASS
+# 2. Тестовая MySQL (БД aperkon3_mday + юзер preander) — источник ext-воркера
+cd ../mysql && cp .env.example .env   # MYSQL_PASSWORD = EXT_DB_PASS из .env.dev
+docker compose up -d
+#   опционально: наполнить data.sql (схема + INSERT-ы) и залить в БД:
+#   ./import.sh
+
+# 3. Бэкенд + кабинет + ext-воркер (api + worker + ext-worker + cabinet)
+cd ../backend && cp .env.dev .env   # INGEST_TOKEN, SPUTNIK_USER/PASS — задать реальные
 docker compose up -d --build
 
-# 3. Создать первого админа кабинета
+# 4. Создать первого админа кабинета
 docker compose exec api python scripts/seed_user.py admin <пароль> admin
 ```
+
+> **ext-воркер** (сервис `ext-worker`) читает тестовую MySQL по сети Docker
+> (`EXT_DB_HOST=mysql` переопределён в `backend/docker-compose.yml`); при запуске
+> на хосте (`python -m app.ext.worker`) — `127.0.0.1` из `.env.dev`.
 
 Готово:
 

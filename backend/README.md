@@ -130,9 +130,12 @@ cp .env.dev .env            # заполнить INGEST_TOKEN, SPUTNIK_USER/PASS
 uvicorn app.api.main:app --host 0.0.0.0 --port 3000
 # терминал 2 — воркер
 python -m app.worker
+# терминал 3 — ext-воркер (импорт из внешней MySQL, EXT_DB_* из .env.dev)
+python -m app.ext.worker
 ```
 
 Требуется MongoDB на `MONGO_URI` (по умолчанию `mongodb://localhost:27017`).
+ext-воркеру дополнительно нужна внешняя MySQL (см. `../mysql/`) — `EXT_DB_*` в `.env`.
 
 ### Docker
 
@@ -142,8 +145,11 @@ cp .env.dev .env
 docker compose up --build
 ```
 
-Поднимает три сервиса: `api` (:3000), `worker`, `cabinet` (:3001, nginx раздаёт
-React SPA и проксирует `/api/` на api).
+Поднимает четыре сервиса: `api` (:3000), `worker`, `ext-worker` (импорт из
+внешней MySQL), `cabinet` (:3001, nginx раздаёт React SPA и проксирует `/api/` на api).
+
+> `ext-worker` читает тестовую MySQL (`../mysql/`): в Docker — по сети
+> (`EXT_DB_HOST=mysql` переопределён в `docker-compose.yml`), локально — `127.0.0.1`.
 
 - Кабинет (админка): http://localhost:3001
 - API health: http://localhost:3000/health
