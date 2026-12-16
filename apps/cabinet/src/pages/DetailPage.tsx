@@ -163,6 +163,7 @@ export default function DetailPage() {
   const resendable = isResendable(request.status);
   const resettable = isResettable(request.status);
   const logs = logsQuery.data?.items ?? [];
+  const transformation = request.transformation ?? [];
   const stepErrors = extractStepErrors(logs);
 
   return (
@@ -327,14 +328,14 @@ export default function DetailPage() {
               </tr>
             </thead>
             <tbody>
-              {request.transformation.length === 0 ? (
+              {transformation.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="muted">
                     Нет шагов
                   </td>
                 </tr>
               ) : (
-                request.transformation.map((step, i) => (
+                transformation.map((step, i) => (
                   <tr key={`${step.name}-${i}`}>
                     <td className="mono">{step.name}</td>
                     <td>

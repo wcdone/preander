@@ -310,6 +310,7 @@ async def get_request(rid: str, req: Request):
     doc = await get_db()["requests"].find_one({"_id": ObjectId(rid)})
     if not doc:
         return JSONResponse(status_code=404, content={"error": "Not found"})
+    doc.setdefault("transformation", [])
     return to_json(doc)
 
 
