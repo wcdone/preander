@@ -21,12 +21,13 @@ from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 
 from ..config import config
+from ..dadata import clean_address
 from ..db import close_db, connect_db, ensure_indexes, get_db
 from ..logger import logger
 from . import db as extdb
 from . import repository as extrepo
 from .container import build_container, determine_status
-from .statuses import ExtStatus, INTERMEDIATE_STATUSES
+from .statuses import ExtStatus, INTERMEDIATE_STATUSES, STANDARDIZE_STATUSES
 
 running = True
 
@@ -82,6 +83,45 @@ def _import_doc(container: dict) -> dict:
     }
 
 
+async def _standardize_addresses(container: dict) -> bool:
+    """Стандартизует адреса контейнера через Дадату. True — были изменения."""
+    main = container.get("main") or {}
+    addresses = main.get("addresses")
+    if not isinstance(addresses, list):
+        return False
+    changed = False
+    out: list = []
+    for addr in addresses:
+        if not isinstance(addr, dict):
+            out.append(addr)
+            continue
+        raw = str(addr.get("raw") or "").strip()
+        atype = addr.get("address_type")
+        if not raw or atype not in (0, 1, 2):
+            out.append(addr)
+            continue
+        cleaned = await clean_address(raw, atype)
+        if cleaned is None:
+            out.append(addr)
+            continue
+        out.append(cleaned)
+        changed = True
+    if changed:
+        main["addresses"] = out
+        container["main"] = main
+        return True
+    return False
+
+
+async def _standardize_if_needed(doc: dict | None, status: str, patch: dict) -> None:
+    """Для ошибочных статусов кладёт стандартизованный контейнер в patch."""
+    if status not in STANDARDIZE_STATUSES:
+        return
+    container = (doc or {}).get("container") or {}
+    if await _standardize_addresses(container):
+        patch["container"] = container
+
+
 async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) -> None:
     """Обновляет заклеймленный док: статус из http_logs + синхронизация логов.
 
@@ -115,17 +155,19 @@ async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) ->
         patch["next_rescan_at"] = _now() + timedelta(
             milliseconds=config.ext.rescan_interval_ms
         )
+    await _standardize_if_needed(doc, status_info["status"], patch)
     await extrepo.update_ext(request_id, patch)
 
 
-async def tick() -> None:
+async def tick() -> bool:
+    """Один тик keyset-скана. True — пачка пустая (для удлинённой паузы)."""
     worker_id = config.ext.worker_id
     lo = await extrepo.get_cursor()
     _vlog("ext tick: cursor", lo=lo, batch=config.ext.batch_size, step=config.ext.step_filter)
     regs = await extdb.fetch_registrations(lo, config.ext.batch_size, config.ext.step_filter)
     if not regs:
         _vlog("ext tick: empty", lo=lo)
-        return
+        return True
 
     ids = [r["id"] for r in regs]
     _vlog("ext tick: fetched", ids=ids, count=len(ids))
@@ -195,6 +237,7 @@ async def tick() -> None:
     # 4) курсор → max(id) из пачки (не «убегает» вперёд)
     await extrepo.advance_cursor(max(ids))
     logger.info("ext tick processed", total=len(regs), final=len(final_ids))
+    return False
 
 
 async def reconcile(worker_id: str) -> None:
@@ -220,7 +263,7 @@ async def reconcile(worker_id: str) -> None:
                 created = doc.get("created_at")
                 if created is not None and _now() - created > ttl:
                     _vlog("ext reconcile: stuck", reg_id=reg_id, ws=ws)
-                    await extrepo.update_ext(req_id, {
+                    stuck_patch = {
                         "status": ExtStatus.STUCK,
                         "last_error": (
                             f"worker_status={ws or '?'} не финализировался "
@@ -228,7 +271,9 @@ async def reconcile(worker_id: str) -> None:
                         ),
                         "locked_by": None,
                         "locked_at": None,
-                    })
+                    }
+                    await _standardize_if_needed(doc, ExtStatus.STUCK, stuck_patch)
+                    await extrepo.update_ext(req_id, stuck_patch)
                 else:
                     _vlog("ext reconcile: reschedule", reg_id=reg_id, ws=ws)
                     await extrepo.update_ext(req_id, {
@@ -265,8 +310,9 @@ async def main() -> None:
     last_maint = 0.0
     try:
         while running:
+            empty = False
             try:
-                await tick()
+                empty = await tick()
             except Exception as err:
                 logger.error("ext tick error", err=str(err))
 
@@ -278,7 +324,10 @@ async def main() -> None:
                     logger.error("ext reconcile error", err=str(err))
                 last_maint = now
 
-            await asyncio.sleep(config.ext.poll_interval_ms / 1000)
+            delay_ms = (
+                config.ext.empty_poll_interval_ms if empty else config.ext.poll_interval_ms
+            )
+            await asyncio.sleep(delay_ms / 1000)
     finally:
         logger.info("Ext worker stopped")
         await extdb.close()

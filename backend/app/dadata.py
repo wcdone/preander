@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
+
+from .config import config
 from .validation import ADDRESS_REQUIRED
 
 
@@ -63,3 +66,39 @@ def validate_address(addr: dict[str, Any]) -> list[str]:
         if v is None or (isinstance(v, str) and not v.strip()):
             missing.append(f)
     return missing
+
+
+async def clean_address(query: str, address_type: int) -> dict[str, Any] | None:
+    """Стандартизует адрес через Дадату (clean/address).
+
+    Возвращает маппнутый адрес (map_dadata_to_address) или None, если токен не
+    задан / Дадата недоступна / HTTP-ошибка. Не бросает исключений — вызов из
+    ext-воркера безопасен: при сбое адрес остаётся как есть.
+    """
+    if not config.dadata.token:
+        return None
+
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Token {config.dadata.token}",
+    }
+    if config.dadata.secret:
+        headers["X-Secret"] = config.dadata.secret
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=config.dadata.http_timeout_ms / 1000
+        ) as client:
+            resp = await client.post(
+                config.dadata.clean_url, json=[query], headers=headers
+            )
+    except httpx.HTTPError:
+        return None
+
+    if resp.status_code != 200:
+        return None
+
+    arr = resp.json()
+    data = arr[0] if isinstance(arr, list) and arr else {}
+    return map_dadata_to_address(data, address_type)

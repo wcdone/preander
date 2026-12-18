@@ -127,6 +127,7 @@ class _Ext:
     worker_id = _str("EXT_WORKER_ID", "") or socket.gethostname()
     step_filter = _int("EXT_STEP_FILTER", 7)
     poll_interval_ms = _int("EXT_POLL_INTERVAL_MS", 1000)
+    empty_poll_interval_ms = _int("EXT_EMPTY_POLL_INTERVAL_MS", 5000)
     batch_size = _int("EXT_BATCH_SIZE", 100)
     concurrency = _int("EXT_CONCURRENCY", 10)
     lease_timeout_ms = _int("EXT_LEASE_TIMEOUT_MS", 60000)

@@ -22,6 +22,9 @@ TERMINAL_ERROR_STATUSES = [
     ExtStatus.TRANSFER_ERROR,
 ]
 
+# Статусы, при которых стандартизуем адрес контейнера через Дадату.
+STANDARDIZE_STATUSES = [*TERMINAL_ERROR_STATUSES, ExtStatus.STUCK]
+
 # Все ext-статусы (для метрик/перебора).
 ALL_STATUSES = [
     ExtStatus.DRAFT,

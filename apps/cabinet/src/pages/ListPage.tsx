@@ -26,6 +26,7 @@ export default function ListPage() {
   const isAdmin = useAuthStore((s) => s.isAdmin);
 
   const [statuses, setStatuses] = useState<string[]>([]);
+  const [statusOpen, setStatusOpen] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [sortBy, setSortBy] = useState<SortField>('created_at');
@@ -142,40 +143,52 @@ export default function ListPage() {
       <div className="panel">
         <div className="filters">
           <div className="field" style={{ maxWidth: 760 }}>
-            <span className="label">Статус</span>
-            <div className="status-checks">
-              <div className="status-checks-group">
-                <span className="status-checks-title">Основной путь</span>
-                {MAIN_STATUSES.map((s) => (
-                  <label key={s} className="status-check">
-                    <input
-                      type="checkbox"
-                      checked={statuses.includes(s)}
-                      onChange={() => toggleStatus(s)}
-                    />
-                    <span className={`badge ${statusClass(s)}`}>{s}</span>
-                  </label>
-                ))}
-              </div>
-              <div className="status-checks-group">
-                <span className="status-checks-title">Ext-воркер</span>
-                {EXT_STATUSES.map((s) => (
-                  <label key={s} className="status-check">
-                    <input
-                      type="checkbox"
-                      checked={statuses.includes(s)}
-                      onChange={() => toggleStatus(s)}
-                    />
-                    <span className={`badge ${statusClass(s)}`}>{s}</span>
-                  </label>
-                ))}
-              </div>
+            <button
+              type="button"
+              className="filter-toggle"
+              onClick={() => setStatusOpen((v) => !v)}
+            >
+              <span className={`toggle-arrow${statusOpen ? ' open' : ''}`}>{statusOpen ? '▾' : '▸'}</span>
+              <span className="label" style={{ marginBottom: 0 }}>Статус</span>
               {statuses.length > 0 && (
-                <button className="btn" onClick={() => { setStatuses([]); resetPage(); }}>
-                  Сбросить
-                </button>
+                <span className="filter-toggle-count">{statuses.length}</span>
               )}
-            </div>
+            </button>
+            {statusOpen && (
+              <div className="status-checks">
+                <div className="status-checks-group">
+                  <span className="status-checks-title">Основной путь</span>
+                  {MAIN_STATUSES.map((s) => (
+                    <label key={s} className="status-check">
+                      <input
+                        type="checkbox"
+                        checked={statuses.includes(s)}
+                        onChange={() => toggleStatus(s)}
+                      />
+                      <span className={`badge ${statusClass(s)}`}>{s}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="status-checks-group">
+                  <span className="status-checks-title">Ext-воркер</span>
+                  {EXT_STATUSES.map((s) => (
+                    <label key={s} className="status-check">
+                      <input
+                        type="checkbox"
+                        checked={statuses.includes(s)}
+                        onChange={() => toggleStatus(s)}
+                      />
+                      <span className={`badge ${statusClass(s)}`}>{s}</span>
+                    </label>
+                  ))}
+                </div>
+                {statuses.length > 0 && (
+                  <button className="btn" onClick={() => { setStatuses([]); resetPage(); }}>
+                    Сбросить
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="field">
