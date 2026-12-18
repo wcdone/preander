@@ -28,13 +28,6 @@ def _list(name: str) -> list[str]:
     return [s.strip() for s in raw.split(",") if s.strip()]
 
 
-def _bool(name: str, default: bool) -> bool:
-    raw = os.getenv(name)
-    if raw is None or raw == "":
-        return default
-    return raw.strip().lower() in ("1", "true", "yes", "on")
-
-
 _ENV_RAW = _str("ENV", _str("NODE_ENV", "development")).lower()
 
 
@@ -134,7 +127,6 @@ class _Ext:
     reconcile_interval_ms = _int("EXT_RECONCILE_INTERVAL_MS", 30000)
     rescan_interval_ms = _int("EXT_RESCAN_INTERVAL_MS", 30000)
     nonfinal_ttl_ms = _int("EXT_NONFINAL_TTL_MS", 3600000)
-    verbose = _bool("EXT_VERBOSE", False)
     sync_from = _int("EXT_SYNC_FROM", 0)
 
 

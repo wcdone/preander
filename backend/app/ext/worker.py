@@ -44,9 +44,8 @@ def _now() -> datetime:
 
 
 def _vlog(msg: str, **fields) -> None:
-    """Подробный лог обработки — включается EXT_VERBOSE=true."""
-    if config.ext.verbose:
-        logger.info(msg, **fields)
+    """Подробный лог обработки — уровень DEBUG (LOG_LEVEL=debug)."""
+    logger.debug(msg, **fields)
 
 
 def shutdown() -> None:
