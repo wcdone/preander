@@ -28,6 +28,13 @@ def _list(name: str) -> list[str]:
     return [s.strip() for s in raw.split(",") if s.strip()]
 
 
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw == "":
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 _ENV_RAW = _str("ENV", _str("NODE_ENV", "development")).lower()
 
 
@@ -107,6 +114,30 @@ class _Dadata:
     http_timeout_ms = _int("DADATA_HTTP_TIMEOUT_MS", 10000)
 
 
+class _Ext:
+    # Внешняя БД сервиса регистрации (MySQL, read-only).
+    db_host = _str("EXT_DB_HOST", "")
+    db_port = _int("EXT_DB_PORT", 3306)
+    db_name = _str("EXT_DB_NAME", "aperkon3_mday")
+    db_user = _str("EXT_DB_USER", "")
+    db_pass = _str("EXT_DB_PASS", "")
+    db_pool_size = _int("EXT_DB_POOL_SIZE", 10)
+
+    # Воркер импорта ext-заявок.
+    worker_id = _str("EXT_WORKER_ID", "") or socket.gethostname()
+    step_filter = _int("EXT_STEP_FILTER", 7)
+    poll_interval_ms = _int("EXT_POLL_INTERVAL_MS", 1000)
+    empty_poll_interval_ms = _int("EXT_EMPTY_POLL_INTERVAL_MS", 5000)
+    batch_size = _int("EXT_BATCH_SIZE", 100)
+    concurrency = _int("EXT_CONCURRENCY", 10)
+    lease_timeout_ms = _int("EXT_LEASE_TIMEOUT_MS", 60000)
+    reconcile_interval_ms = _int("EXT_RECONCILE_INTERVAL_MS", 30000)
+    rescan_interval_ms = _int("EXT_RESCAN_INTERVAL_MS", 30000)
+    nonfinal_ttl_ms = _int("EXT_NONFINAL_TTL_MS", 3600000)
+    verbose = _bool("EXT_VERBOSE", False)
+    sync_from = _int("EXT_SYNC_FROM", 0)
+
+
 class _Config:
     env = ENV
     log_level = _str("LOG_LEVEL", "info")
@@ -117,6 +148,7 @@ class _Config:
     cabinet = _Cabinet
     gnivc = _Gnivc
     dadata = _Dadata
+    ext = _Ext
     retention_days = _int("RETENTION_DAYS", 0)
 
 

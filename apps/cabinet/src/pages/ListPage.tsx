@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { useAuthStore } from '../auth';
 import { formatDate } from '../format';
+import { useListFilterStore } from '../listFilter';
 import { statusClass } from '../status';
-import { ALL_STATUSES, isEditable, isResendable } from '../types';
+import { EXT_STATUSES, MAIN_STATUSES, isEditable, isResendable } from '../types';
 import type { RequestListItem } from '../types';
 import ContainerForm from './ContainerForm';
 import ThemeToggle from '../ThemeToggle';
@@ -25,13 +26,21 @@ export default function ListPage() {
   const logout = useAuthStore((s) => s.logout);
   const isAdmin = useAuthStore((s) => s.isAdmin);
 
-  const [status, setStatus] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [sortBy, setSortBy] = useState<SortField>('created_at');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const statuses = useListFilterStore((s) => s.statuses);
+  const setStatuses = useListFilterStore((s) => s.setStatuses);
+  const dateFrom = useListFilterStore((s) => s.dateFrom);
+  const setDateFrom = useListFilterStore((s) => s.setDateFrom);
+  const dateTo = useListFilterStore((s) => s.dateTo);
+  const setDateTo = useListFilterStore((s) => s.setDateTo);
+  const sortBy = useListFilterStore((s) => s.sortBy) as SortField;
+  const setSortBy = useListFilterStore((s) => s.setSortBy);
+  const sortDir = useListFilterStore((s) => s.sortDir);
+  const setSortDir = useListFilterStore((s) => s.setSortDir);
+  const limit = useListFilterStore((s) => s.limit);
+  const setLimit = useListFilterStore((s) => s.setLimit);
+
+  const [statusOpen, setStatusOpen] = useState(false);
   const [page, setPage] = useState(0);
-  const [limit, setLimit] = useState(20);
   const [refreshSec, setRefreshSec] = useState(30);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
@@ -39,7 +48,7 @@ export default function ListPage() {
 
   const params = useMemo(
     () => ({
-      status: status || undefined,
+      statuses: statuses.length ? statuses : undefined,
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,
       sort: sortDir,
@@ -47,7 +56,7 @@ export default function ListPage() {
       limit,
       offset: page * limit,
     }),
-    [status, dateFrom, dateTo, sortDir, sortBy, limit, page],
+    [statuses, dateFrom, dateTo, sortDir, sortBy, limit, page],
   );
 
   const query = useQuery({
@@ -61,6 +70,11 @@ export default function ListPage() {
 
   function resetPage() {
     setPage(0);
+  }
+
+  function toggleStatus(s: string) {
+    setStatuses(statuses.includes(s) ? statuses.filter((x) => x !== s) : [...statuses, s]);
+    resetPage();
   }
 
   async function handleResend(id: string) {
@@ -119,7 +133,7 @@ export default function ListPage() {
               className={`btn${active ? ' btn-primary' : ''}`}
               onClick={() => {
                 if (active) {
-                  setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+                  setSortDir(sortDir === 'desc' ? 'asc' : 'desc');
                 } else {
                   setSortBy(f.key);
                   setSortDir('desc');
@@ -138,14 +152,51 @@ export default function ListPage() {
         <div className="filters">
           <div className="field">
             <span className="label">Статус</span>
-            <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); resetPage(); }}>
-              <option value="">Все статусы</option>
-              {ALL_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <button
+              type="button"
+              className="filter-toggle"
+              onClick={() => setStatusOpen((v) => !v)}
+            >
+              <span className="filter-toggle-text">
+                {statuses.length > 0 ? `Выбрано: ${statuses.length}` : 'Все'}
+              </span>
+              <span className="toggle-arrow">{statusOpen ? '▾' : '▸'}</span>
+            </button>
+            {statusOpen && (
+              <div className="status-checks">
+                <div className="status-checks-group">
+                  <span className="status-checks-title">Основной путь</span>
+                  {MAIN_STATUSES.map((s) => (
+                    <label key={s} className="status-check">
+                      <input
+                        type="checkbox"
+                        checked={statuses.includes(s)}
+                        onChange={() => toggleStatus(s)}
+                      />
+                      <span className={`badge ${statusClass(s)}`}>{s}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="status-checks-group">
+                  <span className="status-checks-title">Ext-воркер</span>
+                  {EXT_STATUSES.map((s) => (
+                    <label key={s} className="status-check">
+                      <input
+                        type="checkbox"
+                        checked={statuses.includes(s)}
+                        onChange={() => toggleStatus(s)}
+                      />
+                      <span className={`badge ${statusClass(s)}`}>{s}</span>
+                    </label>
+                  ))}
+                </div>
+                {statuses.length > 0 && (
+                  <button className="btn" onClick={() => { setStatuses([]); resetPage(); }}>
+                    Сбросить
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="field">

@@ -1,3 +1,4 @@
+from app.ext.statuses import ExtStatus
 from app.statuses import (
     CLAIMABLE_STATUSES,
     RECLAIMABLE_STATUSES,
@@ -21,12 +22,16 @@ def test_is_resendable():
     assert is_resendable(Status.NEW) is False
 
 
-def test_resendable_exactly_four():
-    assert len(RESENDABLE_STATUSES) == 4
+def test_resendable_exactly_seven():
+    assert len(RESENDABLE_STATUSES) == 7
     assert Status.PREPARE_ERROR in RESENDABLE_STATUSES
     assert Status.TRANSFORM_ERROR in RESENDABLE_STATUSES
     assert Status.SPUTNIK_VALIDATION_ERROR in RESENDABLE_STATUSES
     assert Status.SPUTNIK_TRANSFER_ERROR in RESENDABLE_STATUSES
+    # ext-ошибки тоже переотправляемы (из кабинета, через основной путь)
+    assert ExtStatus.VALIDATION_ERROR in RESENDABLE_STATUSES
+    assert ExtStatus.DUPLICATE in RESENDABLE_STATUSES
+    assert ExtStatus.TRANSFER_ERROR in RESENDABLE_STATUSES
 
 
 def test_resettable_exactly_three_in_progress():

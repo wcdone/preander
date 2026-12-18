@@ -1,0 +1,34 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: preander-mysql
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # mysql_native_password выключен в 8.4 по умолчанию — включаем,
+    # иначе aiomysql/PyMySQL без cryptography не пройдёт caching_sha2_password.
+    command: ["mysqld", "--mysql-native-password=ON"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      APP_USER: ${MYSQL_USER}
+      APP_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      # Публикуем только на loopback — наружу (0.0.0.0) MySQL не торчит.
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+    networks:
+      - preander-net
+
+volumes:
+  mysql-data:
+
+networks:
+  preander-net:
+    external: true

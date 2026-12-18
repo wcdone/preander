@@ -4,6 +4,12 @@ services:
       context: .
       dockerfile: docker/Dockerfile.api
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
     env_file: .env
     environment:
       - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
@@ -17,8 +23,32 @@ services:
       context: .
       dockerfile: docker/Dockerfile.worker
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
     env_file: .env
     environment:
+      - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
+    networks:
+      - preander-net
+
+  ext-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.extworker
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    env_file: .env
+    environment:
+      - EXT_DB_HOST=mysql
       - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
     networks:
       - preander-net
@@ -28,6 +58,12 @@ services:
       context: ..
       dockerfile: docker/Dockerfile.cabinet
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
     ports:
       - "${CABINET_PORT:-3001}:80"
     depends_on:

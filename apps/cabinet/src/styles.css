@@ -271,6 +271,63 @@ tbody tr:hover {
   margin-bottom: 0;
 }
 
+/* Чекбокс-фильтр статусов */
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 200px;
+  padding: 8px 10px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.filter-toggle:hover {
+  border-color: var(--accent);
+}
+.filter-toggle-text {
+  flex: 1;
+  text-align: left;
+}
+.filter-toggle .toggle-arrow {
+  color: var(--muted);
+}
+.status-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.status-checks-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 190px;
+}
+.status-checks-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.status-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.status-check input {
+  cursor: pointer;
+}
+
 .alert {
   padding: 10px 14px;
   border-radius: 6px;
