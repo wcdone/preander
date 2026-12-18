@@ -11,8 +11,6 @@ services:
         max-file: "3"
 
     env_file: .env
-    environment:
-      - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
     ports:
       - "3000:3000"
     networks:
@@ -30,8 +28,6 @@ services:
         max-file: "3"
 
     env_file: .env
-    environment:
-      - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
     networks:
       - preander-net
 
@@ -47,9 +43,6 @@ services:
         max-file: "3"
 
     env_file: .env
-    environment:
-      - EXT_DB_HOST=mysql
-      - MONGO_URI=mongodb://preander:${MONGO_APP_PASSWORD}@mongo:27017/preander?authSource=preander
     networks:
       - preander-net
 
