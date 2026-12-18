@@ -122,7 +122,9 @@ export const api = {
 
   listRequests(params: ListParams): Promise<RequestsListResponse> {
     const q = new URLSearchParams();
-    if (params.status) q.set('status', params.status);
+    if (params.statuses && params.statuses.length) {
+      params.statuses.forEach((s) => q.append('status', s));
+    }
     if (params.dateFrom) q.set('dateFrom', params.dateFrom);
     if (params.dateTo) q.set('dateTo', params.dateTo);
     if (params.limit !== undefined) q.set('limit', String(params.limit));

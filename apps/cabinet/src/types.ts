@@ -16,10 +16,17 @@ export type RequestStatus =
   | 'ошибка валидации спутник'
   | 'ошибка передачи в спутник'
   | 'дубль в спутнике'
-  | 'повторная подготовка';
+  | 'повторная подготовка'
+  | 'Черновик'
+  | 'заявка создана ext'
+  | 'заявка обогащена ext'
+  | 'ошибка валидации спутник ext'
+  | 'дубль в спутнике ext'
+  | 'ошибка передачи в спутник ext'
+  | 'внешняя система не завершила обработку ext';
 
-/** Все статусы (для фильтра-выпадающего списка). */
-export const ALL_STATUSES: RequestStatus[] = [
+/** Статусы основного пути (воркер). */
+export const MAIN_STATUSES: RequestStatus[] = [
   'новая',
   'подготовка',
   'трансформация',
@@ -34,12 +41,29 @@ export const ALL_STATUSES: RequestStatus[] = [
   'повторная подготовка',
 ];
 
+/** Статусы ext-воркера (импорт из внешней БД). */
+export const EXT_STATUSES: RequestStatus[] = [
+  'Черновик',
+  'заявка создана ext',
+  'заявка обогащена ext',
+  'ошибка валидации спутник ext',
+  'дубль в спутнике ext',
+  'ошибка передачи в спутник ext',
+  'внешняя система не завершила обработку ext',
+];
+
+/** Все статусы (для фильтра). */
+export const ALL_STATUSES: RequestStatus[] = [...MAIN_STATUSES, ...EXT_STATUSES];
+
 /** Статусы, из которых доступна кнопка «Отправить в спутник». */
 export const RESENDABLE_STATUSES: RequestStatus[] = [
   'ошибка подготовки',
   'ошибка трансформации',
   'ошибка валидации спутник',
   'ошибка передачи в спутник',
+  'ошибка валидации спутник ext',
+  'дубль в спутнике ext',
+  'ошибка передачи в спутник ext',
 ];
 
 export function isResendable(status: string): boolean {
@@ -76,6 +100,10 @@ export const ERROR_STATUSES: RequestStatus[] = [
   'ошибка валидации спутник',
   'ошибка передачи в спутник',
   'дубль в спутнике',
+  'ошибка валидации спутник ext',
+  'дубль в спутнике ext',
+  'ошибка передачи в спутник ext',
+  'внешняя система не завершила обработку ext',
 ];
 
 export function isErrorStatus(status: string): boolean {
@@ -177,7 +205,7 @@ export interface ResendResponse {
 
 /** Параметры списка заявок. */
 export interface ListParams {
-  status?: string;
+  statuses?: string[];
   dateFrom?: string;
   dateTo?: string;
   limit?: number;

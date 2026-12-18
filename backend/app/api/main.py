@@ -269,8 +269,9 @@ async def list_requests(req: Request):
 
     q = req.query_params
     filter_doc: dict[str, Any] = {}
-    if q.get("status"):
-        filter_doc["status"] = q["status"]
+    statuses = q.getlist("status")
+    if statuses:
+        filter_doc["status"] = {"$in": statuses}
     date_from = q.get("dateFrom")
     date_to = q.get("dateTo")
     if date_from or date_to:

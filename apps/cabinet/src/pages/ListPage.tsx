@@ -5,7 +5,7 @@ import { api, ApiError } from '../api';
 import { useAuthStore } from '../auth';
 import { formatDate } from '../format';
 import { statusClass } from '../status';
-import { ALL_STATUSES, isEditable, isResendable } from '../types';
+import { EXT_STATUSES, MAIN_STATUSES, isEditable, isResendable } from '../types';
 import type { RequestListItem } from '../types';
 import ContainerForm from './ContainerForm';
 import ThemeToggle from '../ThemeToggle';
@@ -25,7 +25,7 @@ export default function ListPage() {
   const logout = useAuthStore((s) => s.logout);
   const isAdmin = useAuthStore((s) => s.isAdmin);
 
-  const [status, setStatus] = useState('');
+  const [statuses, setStatuses] = useState<string[]>([]);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [sortBy, setSortBy] = useState<SortField>('created_at');
@@ -39,7 +39,7 @@ export default function ListPage() {
 
   const params = useMemo(
     () => ({
-      status: status || undefined,
+      statuses: statuses.length ? statuses : undefined,
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,
       sort: sortDir,
@@ -47,7 +47,7 @@ export default function ListPage() {
       limit,
       offset: page * limit,
     }),
-    [status, dateFrom, dateTo, sortDir, sortBy, limit, page],
+    [statuses, dateFrom, dateTo, sortDir, sortBy, limit, page],
   );
 
   const query = useQuery({
@@ -61,6 +61,11 @@ export default function ListPage() {
 
   function resetPage() {
     setPage(0);
+  }
+
+  function toggleStatus(s: string) {
+    setStatuses((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
+    resetPage();
   }
 
   async function handleResend(id: string) {
@@ -136,16 +141,41 @@ export default function ListPage() {
 
       <div className="panel">
         <div className="filters">
-          <div className="field">
+          <div className="field" style={{ maxWidth: 760 }}>
             <span className="label">Статус</span>
-            <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); resetPage(); }}>
-              <option value="">Все статусы</option>
-              {ALL_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <div className="status-checks">
+              <div className="status-checks-group">
+                <span className="status-checks-title">Основной путь</span>
+                {MAIN_STATUSES.map((s) => (
+                  <label key={s} className="status-check">
+                    <input
+                      type="checkbox"
+                      checked={statuses.includes(s)}
+                      onChange={() => toggleStatus(s)}
+                    />
+                    <span className={`badge ${statusClass(s)}`}>{s}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="status-checks-group">
+                <span className="status-checks-title">Ext-воркер</span>
+                {EXT_STATUSES.map((s) => (
+                  <label key={s} className="status-check">
+                    <input
+                      type="checkbox"
+                      checked={statuses.includes(s)}
+                      onChange={() => toggleStatus(s)}
+                    />
+                    <span className={`badge ${statusClass(s)}`}>{s}</span>
+                  </label>
+                ))}
+              </div>
+              {statuses.length > 0 && (
+                <button className="btn" onClick={() => { setStatuses([]); resetPage(); }}>
+                  Сбросить
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="field">
