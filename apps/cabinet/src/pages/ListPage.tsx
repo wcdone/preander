@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { useAuthStore } from '../auth';
 import { formatDate } from '../format';
+import { useListFilterStore } from '../listFilter';
 import { statusClass } from '../status';
 import { EXT_STATUSES, MAIN_STATUSES, isEditable, isResendable } from '../types';
 import type { RequestListItem } from '../types';
@@ -25,14 +26,21 @@ export default function ListPage() {
   const logout = useAuthStore((s) => s.logout);
   const isAdmin = useAuthStore((s) => s.isAdmin);
 
-  const [statuses, setStatuses] = useState<string[]>([]);
+  const statuses = useListFilterStore((s) => s.statuses);
+  const setStatuses = useListFilterStore((s) => s.setStatuses);
+  const dateFrom = useListFilterStore((s) => s.dateFrom);
+  const setDateFrom = useListFilterStore((s) => s.setDateFrom);
+  const dateTo = useListFilterStore((s) => s.dateTo);
+  const setDateTo = useListFilterStore((s) => s.setDateTo);
+  const sortBy = useListFilterStore((s) => s.sortBy) as SortField;
+  const setSortBy = useListFilterStore((s) => s.setSortBy);
+  const sortDir = useListFilterStore((s) => s.sortDir);
+  const setSortDir = useListFilterStore((s) => s.setSortDir);
+  const limit = useListFilterStore((s) => s.limit);
+  const setLimit = useListFilterStore((s) => s.setLimit);
+
   const [statusOpen, setStatusOpen] = useState(false);
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [sortBy, setSortBy] = useState<SortField>('created_at');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(0);
-  const [limit, setLimit] = useState(20);
   const [refreshSec, setRefreshSec] = useState(30);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
@@ -65,7 +73,7 @@ export default function ListPage() {
   }
 
   function toggleStatus(s: string) {
-    setStatuses((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
+    setStatuses(statuses.includes(s) ? statuses.filter((x) => x !== s) : [...statuses, s]);
     resetPage();
   }
 
@@ -125,7 +133,7 @@ export default function ListPage() {
               className={`btn${active ? ' btn-primary' : ''}`}
               onClick={() => {
                 if (active) {
-                  setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+                  setSortDir(sortDir === 'desc' ? 'asc' : 'desc');
                 } else {
                   setSortBy(f.key);
                   setSortDir('desc');
@@ -142,17 +150,17 @@ export default function ListPage() {
 
       <div className="panel">
         <div className="filters">
-          <div className="field" style={{ maxWidth: 760 }}>
+          <div className="field">
+            <span className="label">Статус</span>
             <button
               type="button"
               className="filter-toggle"
               onClick={() => setStatusOpen((v) => !v)}
             >
-              <span className={`toggle-arrow${statusOpen ? ' open' : ''}`}>{statusOpen ? '▾' : '▸'}</span>
-              <span className="label" style={{ marginBottom: 0 }}>Статус</span>
-              {statuses.length > 0 && (
-                <span className="filter-toggle-count">{statuses.length}</span>
-              )}
+              <span className="filter-toggle-text">
+                {statuses.length > 0 ? `Выбрано: ${statuses.length}` : 'Все'}
+              </span>
+              <span className="toggle-arrow">{statusOpen ? '▾' : '▸'}</span>
             </button>
             {statusOpen && (
               <div className="status-checks">

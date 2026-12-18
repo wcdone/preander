@@ -275,37 +275,27 @@ tbody tr:hover {
 .filter-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 200px;
+  padding: 8px 10px;
   font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
   color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
 }
 .filter-toggle:hover {
-  color: var(--accent);
+  border-color: var(--accent);
 }
-.filter-toggle .label {
-  font-size: 12px;
+.filter-toggle-text {
+  flex: 1;
+  text-align: left;
+}
+.filter-toggle .toggle-arrow {
   color: var(--muted);
-  font-weight: 500;
-}
-.filter-toggle:hover .label {
-  color: var(--accent);
-}
-.filter-toggle-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--accent);
-  color: var(--accent-contrast);
 }
 .status-checks {
   display: flex;
