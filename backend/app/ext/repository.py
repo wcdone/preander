@@ -38,8 +38,10 @@ def _http_code(status: Any) -> int | None:
 
 async def ensure_indexes() -> None:
     db = get_db()
-    # фильтр reconcile: source + статус + lease
-    await db["requests"].create_index([("source", 1), ("status", 1), ("locked_at", 1)])
+    # фильтр reconcile: source + статус + next_rescan_at + lease
+    await db["requests"].create_index(
+        [("source", 1), ("status", 1), ("next_rescan_at", 1), ("locked_at", 1)]
+    )
     # курсор — один документ {_id:"cursor"}; отдельный индекс не нужен
 
 
@@ -47,63 +49,30 @@ async def ensure_cursor() -> None:
     """Инициализирует курсор от EXT_SYNC_FROM (если ещё нет)."""
     await get_db()["ext_state"].update_one(
         {"_id": "cursor"},
-        {"$setOnInsert": {"last_id": config.ext.sync_from, "pending": []}},
+        {"$setOnInsert": {"last_id": config.ext.sync_from}},
         upsert=True,
     )
 
 
-async def claim_range(batch: int, worker_id: str) -> tuple[int, int]:
-    """Атомарно забирает id-диапазон (lo, hi] и помечает его pending.
-
-    Двухфазный курсор (at-least-once): диапазон остаётся в ext_state.pending до
-    complete_range(). Упал воркер/ошибка — репер перечитает зависший диапазон.
-    Атомарно: $inc курсора и $push в pending — одна pipeline-update.
-    """
-    doc = await get_db()["ext_state"].find_one_and_update(
-        {"_id": "cursor"},
-        [
-            {
-                "$set": {
-                    "pending": {
-                        "$concatArrays": [
-                            {"$ifNull": ["$pending", []]},
-                            [{
-                                "lo": "$last_id",
-                                "hi": {"$add": ["$last_id", batch]},
-                                "worker_id": worker_id,
-                                "claimed_at": _now(),
-                            }],
-                        ],
-                    },
-                    "last_id": {"$add": ["$last_id", batch]},
-                }
-            }
-        ],
-        return_document=ReturnDocument.BEFORE,
-    )
-    lo = int(doc["last_id"])
-    return lo, lo + batch
-
-
-async def complete_range(lo: int) -> None:
-    """Помечает диапазон обработанным (убирает из pending)."""
-    await get_db()["ext_state"].update_one(
-        {"_id": "cursor"},
-        {"$pull": {"pending": {"lo": lo}}},
-    )
-
-
-async def stale_ranges(lease_ms: int) -> list[dict]:
-    """Зависшие (не завершённые дольше lease) диапазоны — для перечитывания репером."""
+async def get_cursor() -> int:
+    """Текущий водяной знак id (последний обработанный id)."""
     doc = await get_db()["ext_state"].find_one({"_id": "cursor"})
     if doc is None:
-        return []
-    cutoff = _now() - timedelta(milliseconds=lease_ms)
-    return [r for r in doc.get("pending", []) if r.get("claimed_at") < cutoff]
+        return config.ext.sync_from
+    return int(doc.get("last_id", config.ext.sync_from))
 
 
-async def claim_ext(reg_id: int, doc: dict, worker_id: str) -> ObjectId | None:
-    """Идемпотентный claim: upsert по reg_id. Победитель получает _id, остальные — None."""
+async def advance_cursor(last_id: int) -> None:
+    """Двигает курсор до max(last_id). $max — не откатывается назад при конкуренции."""
+    await get_db()["ext_state"].update_one(
+        {"_id": "cursor"},
+        {"$max": {"last_id": last_id}},
+        upsert=True,
+    )
+
+
+async def claim_ext(reg_id: int, doc: dict, worker_id: str) -> ObjectId:
+    """Идемпотентный upsert по reg_id. Возвращает _id (новый или существующий)."""
     col = get_db()["requests"]
     now = _now()
     result = await col.update_one(
@@ -124,7 +93,12 @@ async def claim_ext(reg_id: int, doc: dict, worker_id: str) -> ObjectId | None:
         },
         upsert=True,
     )
-    return result.upserted_id
+    if result.upserted_id is not None:
+        return result.upserted_id
+    found = await col.find_one({"reg_id": reg_id}, {"_id": 1})
+    if found is None:
+        raise RuntimeError(f"claim_ext: документ для reg_id={reg_id} не найден")
+    return found["_id"]
 
 
 async def update_ext(request_id: ObjectId, patch: dict) -> None:
@@ -149,7 +123,10 @@ async def claim_reconcile(worker_id: str, lease_timeout_ms: int) -> dict | None:
         {
             "source": "ext",
             "status": {"$in": INTERMEDIATE_STATUSES},
-            "$or": [{"locked_at": None}, {"locked_at": {"$lt": cutoff}}],
+            "$and": [
+                {"$or": [{"next_rescan_at": None}, {"next_rescan_at": {"$lte": now}}]},
+                {"$or": [{"locked_at": None}, {"locked_at": {"$lt": cutoff}}]},
+            ],
         },
         {
             "$set": {
@@ -183,6 +160,7 @@ async def write_ext_logs(
             "step": step,
             "method": l.get("method") or "POST",
             "url": url,
+            "request_id": request_id,
         }
         code = _http_code(l.get("status"))
         await write_log({

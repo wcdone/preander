@@ -19,9 +19,20 @@ class FakeCollection:
         if reg_id in self.docs:
             return FakeResult(None)
         if upsert and "$setOnInsert" in update:
-            self.docs[reg_id] = dict(update["$setOnInsert"])
-            return FakeResult(ObjectId())
+            doc = dict(update["$setOnInsert"])
+            doc["_id"] = ObjectId()
+            self.docs[reg_id] = doc
+            return FakeResult(doc["_id"])
         return FakeResult(None)
+
+    async def find_one(self, filter, projection=None):
+        reg_id = filter.get("reg_id")
+        doc = self.docs.get(reg_id)
+        if doc is None:
+            return None
+        if projection:
+            return {"_id": doc["_id"]}
+        return doc
 
 
 class FakeDb:
@@ -32,19 +43,19 @@ class FakeDb:
         return self.coll
 
 
-async def test_claim_ext_first_wins(monkeypatch):
+async def test_claim_ext_idempotent(monkeypatch):
     db = FakeDb()
     monkeypatch.setattr(repo, "get_db", lambda: db)
 
     doc = {"container": {"reg_id": 1}, "status": ExtStatus.DRAFT}
 
     first = await repo.claim_ext(1, doc, "w1")
-    assert first is not None  # первый воркер — владелец
+    assert first is not None
 
     second = await repo.claim_ext(1, doc, "w2")
-    assert second is None  # второй — проиграл
+    assert second == first  # тот же док, повторный импорт не создаёт новый
 
     stored = db.coll.docs[1]
     assert stored["source"] == "ext"
-    assert stored["locked_by"] == "w1"
+    assert stored["locked_by"] == "w1"  # $setOnInsert не перезаписал владельца
     assert stored["reg_id"] == 1

@@ -1,18 +1,17 @@
-"""Тест двухфазного claim диапазона курсора (без реального Mongo)."""
+"""Тест keyset-курсора (get_cursor/advance_cursor, $max не откатывается)."""
 from app.ext import repository as repo
 
 
 class FakeExtState:
     def __init__(self, last_id=0):
         self.last_id = last_id
-        self.pending = []
 
-    async def find_one_and_update(self, filter, update, return_document=None):
-        before = {"last_id": self.last_id}
-        # pipeline: [{"$set": {"last_id": {"$add": ["$last_id", batch]}, ...}}]
-        batch = update[0]["$set"]["last_id"]["$add"][1]
-        self.last_id += batch
-        return before
+    async def find_one(self, filter):
+        return {"_id": "cursor", "last_id": self.last_id}
+
+    async def update_one(self, filter, update, upsert=False):
+        if "$max" in update:
+            self.last_id = max(self.last_id, update["$max"]["last_id"])
 
 
 class FakeDb:
@@ -23,13 +22,14 @@ class FakeDb:
         return self.state
 
 
-async def test_claim_range_disjoint(monkeypatch):
+async def test_cursor_advances_forward_only(monkeypatch):
     db = FakeDb(last_id=100)
     monkeypatch.setattr(repo, "get_db", lambda: db)
 
-    a = await repo.claim_range(50, "w1")
-    b = await repo.claim_range(50, "w2")
+    assert await repo.get_cursor() == 100
 
-    assert a == (100, 150)
-    assert b == (150, 200)
-    assert a[1] == b[0]  # без пересечения
+    await repo.advance_cursor(80)  # назад не откатываем
+    assert await repo.get_cursor() == 100
+
+    await repo.advance_cursor(150)
+    assert await repo.get_cursor() == 150

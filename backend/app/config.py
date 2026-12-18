@@ -124,6 +124,8 @@ class _Ext:
     concurrency = _int("EXT_CONCURRENCY", 10)
     lease_timeout_ms = _int("EXT_LEASE_TIMEOUT_MS", 60000)
     reconcile_interval_ms = _int("EXT_RECONCILE_INTERVAL_MS", 30000)
+    rescan_interval_ms = _int("EXT_RESCAN_INTERVAL_MS", 30000)
+    nonfinal_ttl_ms = _int("EXT_NONFINAL_TTL_MS", 3600000)
     sync_from = _int("EXT_SYNC_FROM", 0)
 
 

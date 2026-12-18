@@ -1,24 +1,42 @@
 """Ext-воркер — импорт регистраций current_step=7 из внешней MySQL в Mongo.
 
-Двухфазный курсор (at-least-once):
-  tick():  claim_range (атомарно берём диапазон + помечаем pending)
-           → process_range (bulk-fetch + идемпотентный claim)
-           → complete_range (убираем из pending, только при успехе)
-  reap():  периодически перечитывает зависшие pending-диапазоны (упал воркер/ошибка).
+Флоу:
+  tick():      keyset-скан (id > last_id) → импорт всех как «Черновик» →
+               CALL md_registration_batch → финал: статус из http_logs,
+               нефинал: next_rescan_at.
+  reconcile(): дочитка промежуточных (Черновик/заявка создана) по next_rescan_at;
+               финал → статус из http_logs; нефинал старше TTL → терминальный STUCK.
+
+Источники правды:
+  - внешняя MySQL: worker_status / current_step / http_logs (не копируем в Mongo);
+  - Mongo requests: наш производный статус + synced_log_ids + next_rescan_at/locked_at;
+  - Mongo ext_state: keyset-курсор last_id.
 """
 from __future__ import annotations
 
 import asyncio
 import signal
+from datetime import datetime, timedelta, timezone
+
+from bson import ObjectId
 
 from ..config import config
-from ..db import close_db, connect_db, ensure_indexes
+from ..db import close_db, connect_db, ensure_indexes, get_db
 from ..logger import logger
 from . import db as extdb
 from . import repository as extrepo
 from .container import build_container, determine_status
+from .statuses import ExtStatus, INTERMEDIATE_STATUSES
 
 running = True
+
+# worker_status, при которых внешняя обработка завершена.
+FINAL_STATUSES = {"created", "stopped"}
+
+
+def _now() -> datetime:
+    """Naive UTC (pymongo хранит BSON date как UTC)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def shutdown() -> None:
@@ -47,129 +65,165 @@ def _group_by(rows: list[dict], key: str) -> dict:
     return out
 
 
-async def process_one(reg, visitor, params, agreements_text, files, http_logs, worker_id) -> bool:
-    """Сборка контейнера из уже выбранных данных + claim + логи. True — ок."""
-    try:
-        container = build_container(reg, visitor, params, agreements_text, files)
-        status_info = determine_status(http_logs)
-        doc = {
-            "container": container,
-            "status": status_info["status"],
-            "creditrequest_id": status_info["creditrequest_id"],
-            "peopleMainId": status_info["peopleMainId"],
-            "last_error": status_info["last_error"],
+def _import_doc(container: dict) -> dict:
+    """Черновик при первом импорте — статус уточняется после worker_status."""
+    return {
+        "container": container,
+        "status": ExtStatus.DRAFT,
+        "creditrequest_id": None,
+        "peopleMainId": None,
+        "last_error": None,
+    }
+
+
+async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) -> None:
+    """Обновляет заклеймленный док: статус из http_logs + синхронизация логов.
+
+    Если финал по worker_status, но обмена с Спутником нет — терминальный STUCK
+    (иначе determine_status вернул бы «Черновик» и док зациклился в reconcile).
+    """
+    status_info = determine_status(http_logs)
+    if status_info["status"] == ExtStatus.DRAFT:
+        status_info = {
+            "status": ExtStatus.STUCK,
+            "creditrequest_id": None,
+            "peopleMainId": None,
+            "last_error": "внешняя обработка завершена, но обмена с Спутником нет",
         }
-        new_id = await extrepo.claim_ext(reg["id"], doc, worker_id)
-        if new_id is None:
-            return True  # уже обработан (другой воркер/ранее)
-        await extrepo.update_ext(new_id, {"locked_by": None, "locked_at": None})
-        new_log_ids = await extrepo.write_ext_logs(new_id, http_logs, [])
-        if new_log_ids:
-            await extrepo.update_ext(new_id, {"synced_log_ids": new_log_ids})
-        logger.debug("ext imported", reg_id=reg["id"], status=status_info["status"])
-        return True
-    except Exception as err:
-        logger.error("ext process failed", reg_id=reg.get("id"), err=str(err))
-        return False
+
+    doc = await get_db()["requests"].find_one({"_id": request_id})
+    synced = list((doc or {}).get("synced_log_ids") or [])
+    new_log_ids = await extrepo.write_ext_logs(request_id, http_logs, synced)
+
+    patch = {
+        "status": status_info["status"],
+        "creditrequest_id": status_info["creditrequest_id"],
+        "peopleMainId": status_info["peopleMainId"],
+        "last_error": status_info["last_error"],
+        "locked_by": None,
+        "locked_at": None,
+    }
+    if new_log_ids:
+        patch["synced_log_ids"] = synced + new_log_ids
+    if status_info["status"] in INTERMEDIATE_STATUSES:
+        patch["next_rescan_at"] = _now() + timedelta(
+            milliseconds=config.ext.rescan_interval_ms
+        )
+    await extrepo.update_ext(request_id, patch)
 
 
-async def process_range(lo: int, hi: int, worker_id: str) -> bool:
-    """Обрабатывает id-диапазон (lo, hi]. True — все заявки ок, False — есть неудачи."""
-    regs = await extdb.fetch_registrations(lo, hi, config.ext.step_filter)
+async def tick() -> None:
+    worker_id = config.ext.worker_id
+    lo = await extrepo.get_cursor()
+    regs = await extdb.fetch_registrations(lo, config.ext.batch_size, config.ext.step_filter)
     if not regs:
-        return True
+        return
 
     ids = [r["id"] for r in regs]
     visitors = await extdb.fetch_visitors(ids)
     params = await extdb.fetch_params(ids)
     agreements = await extdb.fetch_agreements(ids)
     files = await extdb.fetch_files(ids)
-    http_logs = await extdb.fetch_http_logs(ids)
 
     visitors_by = _latest_by(visitors, "registration_id")
     params_by = _latest_by(params, "registration_id")
     agreements_by = _latest_field(agreements, "registration_id", "agreements")
     files_by = _group_by(files, "registration_id")
-    logs_by = _group_by(http_logs, "model_id")
+
+    # 1) импорт всех как «Черновик» (идемпотентно)
+    req_ids: dict[int, ObjectId] = {}
+    for r in regs:
+        rid = r["id"]
+        container = build_container(
+            r,
+            visitors_by.get(rid),
+            params_by.get(rid),
+            agreements_by.get(rid),
+            files_by.get(rid, []),
+        )
+        try:
+            req_ids[rid] = await extrepo.claim_ext(rid, _import_doc(container), worker_id)
+        except Exception as err:
+            logger.error("ext import draft failed", reg_id=rid, err=str(err))
+
+    # 2) worker_status по пачке
+    statuses = await extdb.call_registration_batch(ids)
+
+    # 3) финал → статус из http_logs; нефинал → отложить rescan
+    final_ids = [rid for rid in ids if statuses.get(rid, "") in FINAL_STATUSES]
+    logs_by: dict[int, list] = {}
+    if final_ids:
+        http_logs = await extdb.fetch_http_logs(final_ids)
+        logs_by = _group_by(http_logs, "model_id")
 
     sem = asyncio.Semaphore(config.ext.concurrency)
 
-    async def bounded(r) -> bool:
-        async with sem:
-            rid = r["id"]
-            return await process_one(
-                r,
-                visitors_by.get(rid),
-                params_by.get(rid),
-                agreements_by.get(rid),
-                files_by.get(rid, []),
-                logs_by.get(rid, []),
-                worker_id,
-            )
-
-    results = await asyncio.gather(*(bounded(r) for r in regs), return_exceptions=True)
-    failed = sum(1 for x in results if isinstance(x, Exception) or x is False)
-    logger.info("ext range processed", range=(lo, hi), total=len(regs), failed=failed)
-    return failed == 0
-
-
-async def tick() -> None:
-    worker_id = config.ext.worker_id
-    lo, hi = await extrepo.claim_range(config.ext.batch_size, worker_id)
-    logger.info("ext tick: claimed range", lo=lo, hi=hi)
-    ok = await process_range(lo, hi, worker_id)
-    if ok:
-        await extrepo.complete_range(lo)
-        logger.info("ext tick: range completed", lo=lo, hi=hi)
-    else:
-        logger.warn("ext tick: range left pending (reap перечитает)", lo=lo, hi=hi)
-
-
-async def reap(worker_id: str) -> None:
-    """Перечитывает зависшие (не завершённые) диапазоны — at-least-once."""
-    for r in await extrepo.stale_ranges(config.ext.lease_timeout_ms):
-        lo, hi = int(r["lo"]), int(r["hi"])
-        logger.warn("ext reap: stale range", lo=lo, hi=hi, prev_worker=r.get("worker_id"))
+    async def handle(r) -> None:
+        rid = r["id"]
+        req_id = req_ids.get(rid)
+        if req_id is None:
+            return
         try:
-            ok = await process_range(lo, hi, worker_id)
-            if ok:
-                await extrepo.complete_range(lo)
-                logger.info("ext reap: range recovered", lo=lo, hi=hi)
+            async with sem:
+                if statuses.get(rid, "") in FINAL_STATUSES:
+                    await _finalize(req_id, rid, logs_by.get(rid, []))
+                else:
+                    await extrepo.update_ext(req_id, {
+                        "next_rescan_at": _now() + timedelta(
+                            milliseconds=config.ext.rescan_interval_ms
+                        ),
+                        "locked_by": None,
+                        "locked_at": None,
+                    })
         except Exception as err:
-            logger.error("ext reap range failed", range=(lo, hi), err=str(err))
+            logger.error("ext handle failed", reg_id=rid, err=str(err))
+
+    await asyncio.gather(*(handle(r) for r in regs))
+
+    # 4) курсор → max(id) из пачки (не «убегает» вперёд)
+    await extrepo.advance_cursor(max(ids))
+    logger.info("ext tick processed", total=len(regs), final=len(final_ids))
 
 
 async def reconcile(worker_id: str) -> None:
-    """Пересмотр промежуточных заявок: дочитываем http_logs, обновляем статус."""
+    """Дочитка промежуточных ext-доков: worker_status → финал / отложить / STUCK."""
     lease = config.ext.lease_timeout_ms
+    ttl = timedelta(milliseconds=config.ext.nonfinal_ttl_ms)
+    rescan = timedelta(milliseconds=config.ext.rescan_interval_ms)
     processed = 0
     while True:
         doc = await extrepo.claim_reconcile(worker_id, lease)
         if doc is None:
             break
         req_id = doc["_id"]
+        reg_id = doc["reg_id"]
         try:
-            http_logs = await extdb.fetch_http_logs([doc["reg_id"]])
-            status_info = determine_status(http_logs)
-
-            synced = list(doc.get("synced_log_ids") or [])
-            new_log_ids = await extrepo.write_ext_logs(req_id, http_logs, synced)
-
-            patch = {
-                "status": status_info["status"],
-                "creditrequest_id": status_info["creditrequest_id"],
-                "peopleMainId": status_info["peopleMainId"],
-                "last_error": status_info["last_error"],
-                "locked_by": None,
-                "locked_at": None,
-            }
-            if new_log_ids:
-                patch["synced_log_ids"] = synced + new_log_ids
-            await extrepo.update_ext(req_id, patch)
-
+            statuses = await extdb.call_registration_batch([reg_id])
+            ws = statuses.get(reg_id, "")
+            if ws in FINAL_STATUSES:
+                http_logs = await extdb.fetch_http_logs([reg_id])
+                await _finalize(req_id, reg_id, http_logs)
+            else:
+                created = doc.get("created_at")
+                if created is not None and _now() - created > ttl:
+                    await extrepo.update_ext(req_id, {
+                        "status": ExtStatus.STUCK,
+                        "last_error": (
+                            f"worker_status={ws or '?'} не финализировался "
+                            f"за {config.ext.nonfinal_ttl_ms} мс"
+                        ),
+                        "locked_by": None,
+                        "locked_at": None,
+                    })
+                else:
+                    await extrepo.update_ext(req_id, {
+                        "next_rescan_at": _now() + rescan,
+                        "locked_by": None,
+                        "locked_at": None,
+                    })
             processed += 1
         except Exception as err:
-            logger.error("ext reconcile failed", reg_id=doc.get("reg_id"), err=str(err))
+            logger.error("ext reconcile failed", reg_id=reg_id, err=str(err))
             await extrepo.release_ext(req_id)
 
     if processed:
@@ -207,10 +261,6 @@ async def main() -> None:
                     await reconcile(config.ext.worker_id)
                 except Exception as err:
                     logger.error("ext reconcile error", err=str(err))
-                try:
-                    await reap(config.ext.worker_id)
-                except Exception as err:
-                    logger.error("ext reap error", err=str(err))
                 last_maint = now
 
             await asyncio.sleep(config.ext.poll_interval_ms / 1000)

@@ -6,6 +6,7 @@ Read-only. Для throughput связанные данные выбираютс�
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import aiomysql
@@ -64,12 +65,35 @@ def _in(ids: list[int]) -> str:
     return ",".join(["%s"] * len(ids))
 
 
-async def fetch_registrations(lo: int, hi: int, step: int) -> list[dict]:
-    """Регистрации current_step=step в id-диапазоне (lo, hi], по возрастанию id."""
+async def fetch_registrations(lo: int, limit: int, step: int) -> list[dict]:
+    """Регистрации current_step=step с id>lo, по возрастанию id, не более limit.
+
+    Keyset-пагинация: курсор двигается только на max(id) из результата,
+    поэтому никогда не «убегает» за реальные данные (в отличие от lo+hi).
+    """
     return await _fetch_all(
-        "SELECT * FROM registrations WHERE current_step=%s AND id>%s AND id<=%s ORDER BY id",
-        (step, lo, hi),
+        "SELECT * FROM registrations WHERE current_step=%s AND id>%s ORDER BY id LIMIT %s",
+        (step, lo, limit),
     )
+
+
+async def call_registration_batch(ids: list[int]) -> dict[int, str]:
+    """CALL md_registration_batch('[id1,id2,...]') → {registration_id: worker_status}.
+
+    Процедура возвращает те же колонки, что и md_registration_status, но
+    несколькими строками (одна на регистрацию).
+    """
+    if not ids:
+        return {}
+    arg = json.dumps(ids)
+    rows = await _fetch_all("CALL md_registration_batch(%s)", (arg,))
+    out: dict[int, str] = {}
+    for r in rows:
+        rid = r.get("registration_id")
+        if rid is None:
+            continue
+        out[int(rid)] = str(r.get("worker_status") or "")
+    return out
 
 
 async def fetch_visitors(ids: list[int]) -> list[dict]:

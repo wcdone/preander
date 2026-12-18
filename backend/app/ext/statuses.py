@@ -9,6 +9,7 @@ class ExtStatus:
     VALIDATION_ERROR = "ошибка валидации спутник ext"
     DUPLICATE = "дубль в спутнике ext"
     TRANSFER_ERROR = "ошибка передачи в спутник ext"
+    STUCK = "внешняя система не завершила обработку ext"
 
 
 # Промежуточные — reconcile периодически перечитывает http_logs.
@@ -26,6 +27,7 @@ ALL_STATUSES = [
     ExtStatus.DRAFT,
     ExtStatus.CREATED,
     ExtStatus.ENRICHED,
+    ExtStatus.STUCK,
     *TERMINAL_ERROR_STATUSES,
 ]
 
