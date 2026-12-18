@@ -10,3 +10,4 @@ coverage/
 .vscode/
 npm-debug.log*
 *.tsbuildinfo
+dev/
