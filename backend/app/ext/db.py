@@ -57,7 +57,10 @@ async def _fetch_all(sql: str, args: tuple[Any, ...] = ()) -> list[dict]:
     async with pool.acquire() as conn:
         async with conn.cursor() as cur:
             await cur.execute(sql, args)
-            return await cur.fetchall()
+            rows = await cur.fetchall()
+            if config.ext.verbose:
+                logger.info("ext db query", rows=len(rows), sql=sql[:160], args=str(args)[:200])
+            return rows
 
 
 def _in(ids: list[int]) -> str:

@@ -39,6 +39,12 @@ def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _vlog(msg: str, **fields) -> None:
+    """Подробный лог обработки — включается EXT_VERBOSE=true."""
+    if config.ext.verbose:
+        logger.info(msg, **fields)
+
+
 def shutdown() -> None:
     global running
     running = False
@@ -115,11 +121,14 @@ async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) ->
 async def tick() -> None:
     worker_id = config.ext.worker_id
     lo = await extrepo.get_cursor()
+    _vlog("ext tick: cursor", lo=lo, batch=config.ext.batch_size, step=config.ext.step_filter)
     regs = await extdb.fetch_registrations(lo, config.ext.batch_size, config.ext.step_filter)
     if not regs:
+        _vlog("ext tick: empty", lo=lo)
         return
 
     ids = [r["id"] for r in regs]
+    _vlog("ext tick: fetched", ids=ids, count=len(ids))
     visitors = await extdb.fetch_visitors(ids)
     params = await extdb.fetch_params(ids)
     agreements = await extdb.fetch_agreements(ids)
@@ -148,12 +157,15 @@ async def tick() -> None:
 
     # 2) worker_status по пачке
     statuses = await extdb.call_registration_batch(ids)
+    _vlog("ext tick: worker_status", statuses=statuses)
 
     # 3) финал → статус из http_logs; нефинал → отложить rescan
     final_ids = [rid for rid in ids if statuses.get(rid, "") in FINAL_STATUSES]
+    _vlog("ext tick: split", final=final_ids, nonfinal=sorted(set(ids) - set(final_ids)))
     logs_by: dict[int, list] = {}
     if final_ids:
         http_logs = await extdb.fetch_http_logs(final_ids)
+        _vlog("ext tick: http_logs", count=len(http_logs), final_ids=final_ids)
         logs_by = _group_by(http_logs, "model_id")
 
     sem = asyncio.Semaphore(config.ext.concurrency)
@@ -200,12 +212,14 @@ async def reconcile(worker_id: str) -> None:
         try:
             statuses = await extdb.call_registration_batch([reg_id])
             ws = statuses.get(reg_id, "")
+            _vlog("ext reconcile: claim", reg_id=reg_id, worker_status=ws, status=doc.get("status"))
             if ws in FINAL_STATUSES:
                 http_logs = await extdb.fetch_http_logs([reg_id])
                 await _finalize(req_id, reg_id, http_logs)
             else:
                 created = doc.get("created_at")
                 if created is not None and _now() - created > ttl:
+                    _vlog("ext reconcile: stuck", reg_id=reg_id, ws=ws)
                     await extrepo.update_ext(req_id, {
                         "status": ExtStatus.STUCK,
                         "last_error": (
@@ -216,6 +230,7 @@ async def reconcile(worker_id: str) -> None:
                         "locked_at": None,
                     })
                 else:
+                    _vlog("ext reconcile: reschedule", reg_id=reg_id, ws=ws)
                     await extrepo.update_ext(req_id, {
                         "next_rescan_at": _now() + rescan,
                         "locked_by": None,
