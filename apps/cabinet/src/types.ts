@@ -76,6 +76,8 @@ export const EDITABLE_STATUSES: RequestStatus[] = [
   'ошибка трансформации',
   'ошибка валидации спутник',
   'ошибка передачи в спутник',
+  'ошибка валидации спутник ext',
+  'ошибка передачи в спутник ext',
 ];
 
 export function isEditable(status: string): boolean {
