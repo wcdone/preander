@@ -34,6 +34,9 @@ running = True
 # worker_status, при которых внешняя обработка завершена.
 FINAL_STATUSES = {"created", "stopped"}
 
+# worker_status, при которых внешняя система заявку НЕ обработает (мёртвое состояние).
+DEAD_STATUSES = {"not_queued"}
+
 
 def _now() -> datetime:
     """Naive UTC (pymongo хранит BSON date как UTC)."""
@@ -120,6 +123,19 @@ async def _standardize_if_needed(doc: dict | None, status: str, patch: dict) -> 
     container = (doc or {}).get("container") or {}
     if await _standardize_addresses(container):
         patch["container"] = container
+
+
+async def _mark_stuck(request_id: ObjectId, reason: str) -> None:
+    """Терминальный STUCK: внешняя система заявку не завершит/не обработает."""
+    doc = await get_db()["requests"].find_one({"_id": request_id})
+    patch = {
+        "status": ExtStatus.STUCK,
+        "last_error": reason,
+        "locked_by": None,
+        "locked_at": None,
+    }
+    await _standardize_if_needed(doc, ExtStatus.STUCK, patch)
+    await extrepo.update_ext(request_id, patch)
 
 
 async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) -> None:
@@ -219,8 +235,14 @@ async def tick() -> bool:
             return
         try:
             async with sem:
-                if statuses.get(rid, "") in FINAL_STATUSES:
+                ws = statuses.get(rid, "")
+                if ws in FINAL_STATUSES:
                     await _finalize(req_id, rid, logs_by.get(rid, []))
+                elif ws in DEAD_STATUSES:
+                    await _mark_stuck(
+                        req_id,
+                        f"worker_status={ws or '?'} — внешняя система не поставила заявку в очередь",
+                    )
                 else:
                     await extrepo.update_ext(req_id, {
                         "next_rescan_at": _now() + timedelta(
@@ -259,21 +281,21 @@ async def reconcile(worker_id: str) -> None:
             if ws in FINAL_STATUSES:
                 http_logs = await extdb.fetch_http_logs([reg_id])
                 await _finalize(req_id, reg_id, http_logs)
+            elif ws in DEAD_STATUSES:
+                _vlog("ext reconcile: dead", reg_id=reg_id, ws=ws)
+                await _mark_stuck(
+                    req_id,
+                    f"worker_status={ws or '?'} — внешняя система не поставила заявку в очередь",
+                )
             else:
                 created = doc.get("created_at")
                 if created is not None and _now() - created > ttl:
                     _vlog("ext reconcile: stuck", reg_id=reg_id, ws=ws)
-                    stuck_patch = {
-                        "status": ExtStatus.STUCK,
-                        "last_error": (
-                            f"worker_status={ws or '?'} не финализировался "
-                            f"за {config.ext.nonfinal_ttl_ms} мс"
-                        ),
-                        "locked_by": None,
-                        "locked_at": None,
-                    }
-                    await _standardize_if_needed(doc, ExtStatus.STUCK, stuck_patch)
-                    await extrepo.update_ext(req_id, stuck_patch)
+                    await _mark_stuck(
+                        req_id,
+                        f"worker_status={ws or '?'} не финализировался "
+                        f"за {config.ext.nonfinal_ttl_ms} мс",
+                    )
                 else:
                     _vlog("ext reconcile: reschedule", reg_id=reg_id, ws=ws)
                     await extrepo.update_ext(req_id, {
