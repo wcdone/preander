@@ -45,28 +45,47 @@ async def ensure_indexes() -> None:
     # курсор — один документ {_id:"cursor"}; отдельный индекс не нужен
 
 
+def _parse_ts(v: Any) -> datetime:
+    """Приводит значение курсора к naive UTC datetime (pymongo хранит naive UTC)."""
+    if isinstance(v, datetime):
+        if v.tzinfo is not None:
+            return v.astimezone(timezone.utc).replace(tzinfo=None)
+        return v
+    if isinstance(v, str):
+        v = v.strip()
+        if v:
+            try:
+                dt = datetime.fromisoformat(v)
+            except ValueError:
+                return datetime(1970, 1, 1)
+            if dt.tzinfo is not None:
+                return dt.astimezone(timezone.utc).replace(tzinfo=None)
+            return dt
+    return datetime(1970, 1, 1)
+
+
 async def ensure_cursor() -> None:
-    """Инициализирует курсор от EXT_SYNC_FROM (если ещё нет)."""
+    """Инициализирует time-курсор от EXT_SYNC_FROM_TS (если ещё нет)."""
     await get_db()["ext_state"].update_one(
         {"_id": "cursor"},
-        {"$setOnInsert": {"last_id": config.ext.sync_from}},
+        {"$setOnInsert": {"last_ts": _parse_ts(config.ext.sync_from_ts), "last_id": 0}},
         upsert=True,
     )
 
 
-async def get_cursor() -> int:
-    """Текущий водяной знак id (последний обработанный id)."""
+async def get_cursor() -> tuple[datetime, int]:
+    """Текущий водяной знак (updated_at, id) — последняя обработанная точка."""
     doc = await get_db()["ext_state"].find_one({"_id": "cursor"})
     if doc is None:
-        return config.ext.sync_from
-    return int(doc.get("last_id", config.ext.sync_from))
+        return _parse_ts(config.ext.sync_from_ts), 0
+    return _parse_ts(doc.get("last_ts")), int(doc.get("last_id", 0) or 0)
 
 
-async def advance_cursor(last_id: int) -> None:
-    """Двигает курсор до max(last_id). $max — не откатывается назад при конкуренции."""
+async def advance_cursor(last_ts: datetime, last_id: int) -> None:
+    """Двигает курсор до (updated_at, id) из пачки. Один писатель (ext-worker)."""
     await get_db()["ext_state"].update_one(
         {"_id": "cursor"},
-        {"$max": {"last_id": last_id}},
+        {"$set": {"last_ts": last_ts, "last_id": last_id}},
         upsert=True,
     )
 

@@ -40,6 +40,7 @@ async def connect() -> None:
         charset="utf8mb4",
         autocommit=True,
         cursorclass=aiomysql.DictCursor,
+        init_command="SET time_zone = '+00:00'",
     )
     logger.info("Ext DB connected", host=config.ext.db_host, db=config.ext.db_name)
 
@@ -67,15 +68,19 @@ def _in(ids: list[int]) -> str:
     return ",".join(["%s"] * len(ids))
 
 
-async def fetch_registrations(lo: int, limit: int, step: int) -> list[dict]:
-    """Регистрации current_step=step с id>lo, по возрастанию id, не более limit.
+async def fetch_registrations(
+    last_ts, last_id: int, limit: int, step: int
+) -> list[dict]:
+    """Регистрации current_step=step с (updated_at, id) > (last_ts, last_id).
 
-    Keyset-пагинация: курсор двигается только на max(id) из результата,
-    поэтому никогда не «убегает» за реальные данные (в отличие от lo+hi).
+    Time-keyset: порядок = порядок готовности (updated_at), тай-брейк по id.
+    Ловит записи, дозревшие до шага 7 «поздно» — не в порядке id.
     """
     return await _fetch_all(
-        "SELECT * FROM registrations WHERE current_step=%s AND id>%s ORDER BY id LIMIT %s",
-        (step, lo, limit),
+        "SELECT * FROM registrations "
+        "WHERE current_step=%s AND (updated_at > %s OR (updated_at = %s AND id > %s)) "
+        "ORDER BY updated_at, id LIMIT %s",
+        (step, last_ts, last_ts, last_id, limit),
     )
 
 

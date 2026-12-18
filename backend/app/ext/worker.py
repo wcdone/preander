@@ -1,7 +1,7 @@
 """Ext-воркер — импорт регистраций current_step=7 из внешней MySQL в Mongo.
 
 Флоу:
-  tick():      keyset-скан (id > last_id) → импорт всех как «Черновик» →
+  tick():      time-keyset ((updated_at, id) > курсор) → импорт всех как «Черновик» →
                CALL md_registration_batch → финал: статус из http_logs,
                нефинал: next_rescan_at.
   reconcile(): дочитка промежуточных (Черновик/заявка создана) по next_rescan_at;
@@ -10,7 +10,7 @@
 Источники правды:
   - внешняя MySQL: worker_status / current_step / http_logs (не копируем в Mongo);
   - Mongo requests: наш производный статус + synced_log_ids + next_rescan_at/locked_at;
-  - Mongo ext_state: keyset-курсор last_id.
+  - Mongo ext_state: time-курсор (last_ts, last_id).
 """
 from __future__ import annotations
 
@@ -175,13 +175,13 @@ async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) ->
 
 
 async def tick() -> bool:
-    """Один тик keyset-скана. True — пачка пустая (для удлинённой паузы)."""
+    """Один тик time-keyset. True — пачка пустая (для удлинённой паузы)."""
     worker_id = config.ext.worker_id
-    lo = await extrepo.get_cursor()
-    _vlog("ext tick: cursor", lo=lo, batch=config.ext.batch_size, step=config.ext.step_filter)
-    regs = await extdb.fetch_registrations(lo, config.ext.batch_size, config.ext.step_filter)
+    last_ts, last_id = await extrepo.get_cursor()
+    _vlog("ext tick: cursor", ts=last_ts, id=last_id, batch=config.ext.batch_size, step=config.ext.step_filter)
+    regs = await extdb.fetch_registrations(last_ts, last_id, config.ext.batch_size, config.ext.step_filter)
     if not regs:
-        _vlog("ext tick: empty", lo=lo)
+        _vlog("ext tick: empty", ts=last_ts, id=last_id)
         return True
 
     ids = [r["id"] for r in regs]
@@ -255,8 +255,9 @@ async def tick() -> bool:
 
     await asyncio.gather(*(handle(r) for r in regs))
 
-    # 4) курсор → max(id) из пачки (не «убегает» вперёд)
-    await extrepo.advance_cursor(max(ids))
+    # 4) курсор → (max(updated_at), max(id)) из пачки
+    max_ts = max(r["updated_at"] for r in regs)
+    await extrepo.advance_cursor(max_ts, max(ids))
     logger.info("ext tick processed", total=len(regs), final=len(final_ids))
     return False
 

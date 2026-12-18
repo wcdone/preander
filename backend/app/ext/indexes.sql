@@ -3,13 +3,13 @@
 -- Выполнить на проде/источнике (к источнику доступ read-only — только DBA).
 --
 -- Приоритет:
+--   КРИТИЧНО — №1: time-keyset по (current_step, updated_at, id) — без него
+--   каждый тик ext-воркера = полный скан registrations.
 --   КРИТИЧНО — №2 и №3: связанные таблицы и http_logs. Без них это полные сканы
 --   на каждый батч (при 100 заявок/сек это недопустимо).
---   ЖЕЛАТЕЛЬНО — №1: id уже PK (range-scan по id работает), но composite
---   (current_step, id) убирает лишнюю фильтрацию на больших диапазонах.
 
--- 1. Пагинация registrations: current_step + id (bulk range-fetch).
-CREATE INDEX idx_registrations_step_id ON registrations (current_step, id);
+-- 1. Пагинация registrations: current_step + updated_at + id (time-keyset).
+CREATE INDEX idx_registrations_step_updated_id ON registrations (current_step, updated_at, id);
 
 -- 2. Lookup связанных таблиц по registration_id (bulk IN (...)).
 CREATE INDEX idx_visitors_registration_id ON visitors (registration_id);

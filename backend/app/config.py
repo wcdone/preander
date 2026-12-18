@@ -127,7 +127,7 @@ class _Ext:
     reconcile_interval_ms = _int("EXT_RECONCILE_INTERVAL_MS", 30000)
     rescan_interval_ms = _int("EXT_RESCAN_INTERVAL_MS", 30000)
     nonfinal_ttl_ms = _int("EXT_NONFINAL_TTL_MS", 3600000)
-    sync_from = _int("EXT_SYNC_FROM", 0)
+    sync_from_ts = _str("EXT_SYNC_FROM_TS", "1970-01-01T00:00:00")
 
 
 class _Config:
