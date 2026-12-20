@@ -1,9 +1,16 @@
-/** Форматирование ISO-даты для отображения (ru-RU). */
+/** Часовой пояс отображения дат (передаётся на этапе сборки через VITE_TZ). */
+const TIMEZONE = import.meta.env.VITE_TZ || 'Asia/Krasnoyarsk';
+
+/** Форматирование ISO-даты для отображения (ru-RU), в зоне TIMEZONE. */
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const d = new Date(iso);
+  const s = iso.trim();
+  // Сервер шлёт naive UTC (без таймзоны) — добавляем 'Z', иначе Date примет за локальное
+  const normalized = /([zZ]|[+-]\d{2}:?\d{2})$/.test(s) ? s : s + 'Z';
+  const d = new Date(normalized);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString('ru-RU', {
+    timeZone: TIMEZONE,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

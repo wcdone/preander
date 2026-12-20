@@ -50,6 +50,8 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.cabinet
+      args:
+        VITE_TZ: ${CABINET_TZ:-Asia/Krasnoyarsk}
     restart: unless-stopped
     logging:
       driver: json-file
