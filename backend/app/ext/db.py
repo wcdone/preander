@@ -69,18 +69,22 @@ def _in(ids: list[int]) -> str:
 
 
 async def fetch_registrations(
-    last_ts, last_id: int, limit: int, step: int
+    last_ts, last_id: int, limit: int, step: int, min_id: int = 0
 ) -> list[dict]:
     """Регистрации current_step=step с (updated_at, id) > (last_ts, last_id).
 
     Time-keyset: порядок = порядок готовности (updated_at), тай-брейк по id.
     Ловит записи, дозревшие до шага 7 «поздно» — не в порядке id.
+
+    min_id > 0 — нижняя граница id (EXT_SYNC_FROM): записи с id < min_id
+    пропускаются, даже если курсор (last_ts, last_id) ещё «позади».
     """
     return await _fetch_all(
         "SELECT * FROM registrations "
-        "WHERE current_step=%s AND (updated_at > %s OR (updated_at = %s AND id > %s)) "
+        "WHERE current_step=%s AND id >= %s "
+        "AND (updated_at > %s OR (updated_at = %s AND id > %s)) "
         "ORDER BY updated_at, id LIMIT %s",
-        (step, last_ts, last_ts, last_id, limit),
+        (step, min_id, last_ts, last_ts, last_id, limit),
     )
 
 

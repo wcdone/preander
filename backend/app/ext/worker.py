@@ -179,7 +179,9 @@ async def tick() -> bool:
     worker_id = config.ext.worker_id
     last_ts, last_id = await extrepo.get_cursor()
     _vlog("ext tick: cursor", ts=last_ts, id=last_id, batch=config.ext.batch_size, step=config.ext.step_filter)
-    regs = await extdb.fetch_registrations(last_ts, last_id, config.ext.batch_size, config.ext.step_filter)
+    regs = await extdb.fetch_registrations(
+        last_ts, last_id, config.ext.batch_size, config.ext.step_filter, config.ext.sync_from
+    )
     if not regs:
         _vlog("ext tick: empty", ts=last_ts, id=last_id)
         return True
