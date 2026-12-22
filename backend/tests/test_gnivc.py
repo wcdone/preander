@@ -53,7 +53,7 @@ async def test_get_inn_flow():
     assert calls[0][0] == "POST"
     # inn-запрос: Bearer + X-Request-Id
     inn_call = calls[1]
-    assert inn_call[2]["authorization"] == "Bearer tok123"
+    assert inn_call[2]["authorization"] == "Bearer dG9rMTIz"
     assert inn_call[2]["x-request-id"] == "1283863"
 
 

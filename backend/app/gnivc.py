@@ -11,6 +11,7 @@ TTL берётся из accessTokenEndDate (запас 60с) либо из GNIVC
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import time
 from datetime import datetime, timezone
@@ -161,7 +162,10 @@ class GnivcClient:
                     f"gnivc.ru: не удалось получить токен доступа (HTTP {resp['http_code']})"
                 )
 
-            _token_cache["token"] = body["accessToken"]
+            # Сессионный токен gnivc.ru используется в Base64-кодированном виде.
+            _token_cache["token"] = base64.b64encode(
+                body["accessToken"].encode()
+            ).decode()
             end = body.get("accessTokenEndDate")
             if end:
                 ttl = _ttl_from_end_date(str(end), config.gnivc.token_ttl_seconds)
