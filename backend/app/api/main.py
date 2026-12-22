@@ -26,7 +26,13 @@ from ..db import close_db, connect_db, ensure_indexes, get_db
 from ..logger import logger
 from ..metrics import INGEST_TOTAL, refresh_status_gauges, render_metrics
 from ..models import validate_container
-from ..repository import ingest_container, update_request_with_version, write_log
+from ..repository import (
+    audit_container,
+    ingest_container,
+    set_status,
+    update_request_with_version,
+    write_log,
+)
 from ..statuses import Status, is_resendable, is_resettable
 
 JWT_TTL_SECONDS = 8 * 60 * 60
@@ -331,9 +337,26 @@ async def get_logs(rid: str, req: Request):
     return {"items": to_json(logs)}
 
 
+@app.get("/api/cabinet/requests/{rid}/audit")
+async def get_audit(rid: str, req: Request):
+    """Журнал действий по заявке (создание, смены статуса, правки контейнера)."""
+    _, err = await require_auth(req)
+    if err:
+        return _auth_error(err)
+    if not ObjectId.is_valid(rid):
+        return JSONResponse(status_code=400, content={"error": "Invalid id"})
+    items = (
+        await get_db()["audit_log"]
+        .find({"request_id": ObjectId(rid)})
+        .sort("created_at", 1)
+        .to_list(None)
+    )
+    return {"items": to_json(items)}
+
+
 @app.put("/api/cabinet/requests/{rid}")
 async def put_request(rid: str, req: Request):
-    _, err = await require_auth(req)
+    user, err = await require_auth(req)
     if err:
         return _auth_error(err)
     if not ObjectId.is_valid(rid):
@@ -360,12 +383,13 @@ async def put_request(rid: str, req: Request):
     res = await update_request_with_version(rid, version, {"container": container})
     if res["conflict"]:
         return JSONResponse(status_code=409, content={"error": "Conflict"})
+    await audit_container(ObjectId(rid), user["login"], res["version"])
     return {"ok": True, "version": res["version"]}
 
 
 @app.post("/api/cabinet/requests/{rid}/resend")
 async def resend(rid: str, req: Request):
-    _, err = await require_auth(req)
+    user, err = await require_auth(req)
     if err:
         return _auth_error(err)
     if not ObjectId.is_valid(rid):
@@ -380,23 +404,18 @@ async def resend(rid: str, req: Request):
             content={"error": f'Resend not allowed from status "{doc.get("status")}"'},
         )
 
-    await get_db()["requests"].update_one(
-        {"_id": ObjectId(rid)},
-        {
-            "$set": {
-                "status": Status.REPREPARING,
-                "locked_by": None,
-                "locked_at": None,
-                "updated_at": datetime.now(timezone.utc).replace(tzinfo=None),
-            }
-        },
+    await set_status(
+        ObjectId(rid),
+        Status.REPREPARING,
+        actor=user["login"],
+        extra={"locked_by": None, "locked_at": None},
     )
     return {"ok": True, "status": Status.REPREPARING}
 
 
 @app.post("/api/cabinet/requests/{rid}/reset")
 async def reset_request(rid: str, req: Request):
-    _, err = await require_auth(req)
+    user, err = await require_auth(req)
     if err:
         return _auth_error(err)
     if not ObjectId.is_valid(rid):
@@ -411,16 +430,11 @@ async def reset_request(rid: str, req: Request):
             content={"error": f'Reset not allowed from status "{doc.get("status")}"'},
         )
 
-    await get_db()["requests"].update_one(
-        {"_id": ObjectId(rid)},
-        {
-            "$set": {
-                "status": Status.REPREPARING,
-                "locked_by": None,
-                "locked_at": None,
-                "updated_at": datetime.now(timezone.utc).replace(tzinfo=None),
-            }
-        },
+    await set_status(
+        ObjectId(rid),
+        Status.REPREPARING,
+        actor=user["login"],
+        extra={"locked_by": None, "locked_at": None},
     )
     return {"ok": True, "status": Status.REPREPARING}
 

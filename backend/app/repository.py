@@ -49,6 +49,8 @@ async def ingest_container(container: dict[str, Any]) -> dict:
     doc = await col.find_one({"reg_id": reg_id})
     if doc is None:
         raise RuntimeError("ingest failed: no document")
+    if created:
+        await audit_created(doc["_id"], Status.NEW)
     return {"created": created, "request_id": str(doc["_id"])}
 
 
@@ -58,7 +60,7 @@ async def claim_request(worker_id: str, lease_timeout_ms: int) -> dict | None:
     now = _now()
     cutoff = now - timedelta(milliseconds=lease_timeout_ms)
 
-    return await col.find_one_and_update(
+    doc = await col.find_one_and_update(
         {
             "$or": [
                 {
@@ -80,8 +82,12 @@ async def claim_request(worker_id: str, lease_timeout_ms: int) -> dict | None:
             }
         },
         sort=[("created_at", 1)],
-        return_document=ReturnDocument.AFTER,
+        return_document=ReturnDocument.BEFORE,
     )
+    # BEFORE возвращает документ до изменения: prev-статус для audit (from != to).
+    if doc is not None:
+        await audit_status(doc["_id"], doc.get("status"), Status.PREPARING)
+    return doc
 
 
 async def release_request(request_id: ObjectId) -> None:
@@ -117,6 +123,74 @@ async def write_log(entry: dict[str, Any]) -> None:
     await get_db()["logs"].insert_one({**entry, "created_at": _now()})
 
 
+async def write_audit(entry: dict[str, Any]) -> None:
+    """Запись события в журнал действий (audit trail)."""
+    await get_db()["audit_log"].insert_one({**entry, "created_at": _now()})
+
+
+async def audit_created(
+    request_id: ObjectId, initial_status: str, actor: str = "system"
+) -> None:
+    await write_audit({
+        "request_id": request_id,
+        "action": "created",
+        "actor": actor,
+        "from_status": None,
+        "to_status": initial_status,
+        "version": 0,
+    })
+
+
+async def audit_status(
+    request_id: ObjectId, from_status: Any, to_status: str, actor: str = "system"
+) -> None:
+    """Фиксирует только реальную смену статуса (from != to)."""
+    if from_status == to_status:
+        return
+    await write_audit({
+        "request_id": request_id,
+        "action": "status_changed",
+        "actor": actor,
+        "from_status": from_status,
+        "to_status": to_status,
+        "version": None,
+    })
+
+
+async def audit_container(request_id: ObjectId, actor: str, version: int) -> None:
+    await write_audit({
+        "request_id": request_id,
+        "action": "container_updated",
+        "actor": actor,
+        "from_status": None,
+        "to_status": None,
+        "version": version,
+    })
+
+
+async def set_status(
+    request_id: ObjectId,
+    new_status: str,
+    actor: str = "system",
+    extra: dict[str, Any] | None = None,
+) -> bool:
+    """Меняет статус заявки и пишет audit только при реальной смене (from != to).
+
+    Возвращает True, если статус фактически изменился.
+    """
+    col = get_db()["requests"]
+    doc = await col.find_one({"_id": request_id}, {"status": 1})
+    if doc is None:
+        return False
+    prev = doc.get("status")
+    patch: dict[str, Any] = {"status": new_status, "updated_at": _now()}
+    if extra:
+        patch.update(extra)
+    await col.update_one({"_id": request_id}, {"$set": patch})
+    await audit_status(request_id, prev, new_status, actor)
+    return prev != new_status
+
+
 async def cleanup_old_requests(retention_days: int) -> dict:
     """Удаляет заявки старше retention_days (и их логи). Возвращает счётчик."""
     if retention_days <= 0:
@@ -130,6 +204,7 @@ async def cleanup_old_requests(retention_days: int) -> dict:
 
     if ids:
         await logs.delete_many({"request_id": {"$in": ids}})
+        await get_db()["audit_log"].delete_many({"request_id": {"$in": ids}})
         res = await requests.delete_many({"_id": {"$in": ids}})
         return {"deleted_requests": res.deleted_count}
     return {"deleted_requests": 0}

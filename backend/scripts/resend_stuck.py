@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import config
 from app.db import close_db, connect_db, get_db
 from app.logger import logger
+from app.repository import set_status
 from app.statuses import (
     RESEND_STUCK_STATUSES,
     RESETTABLE_STATUSES,
@@ -100,18 +101,17 @@ async def main() -> None:
             return
 
         if ids:
-            res = await col.update_many(
-                {"_id": {"$in": ids}},
-                {
-                    "$set": {
-                        "status": Status.REPREPARING,
-                        "locked_by": None,
-                        "locked_at": None,
-                        "updated_at": now,
-                    }
-                },
-            )
-            logger.info("Resend stuck done", reset=res.modified_count)
+            reset = 0
+            for oid in ids:
+                changed = await set_status(
+                    oid,
+                    Status.REPREPARING,
+                    actor="system",
+                    extra={"locked_by": None, "locked_at": None},
+                )
+                if changed:
+                    reset += 1
+            logger.info("Resend stuck done", reset=reset)
         else:
             logger.info("Nothing to resend")
     finally:

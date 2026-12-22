@@ -24,6 +24,7 @@ from ..config import config
 from ..dadata import clean_address
 from ..db import close_db, connect_db, ensure_indexes, get_db
 from ..logger import logger
+from ..repository import audit_container, set_status
 from . import db as extdb
 from . import repository as extrepo
 from .container import build_container, determine_status
@@ -115,26 +116,32 @@ async def _standardize_addresses(container: dict) -> bool:
     return False
 
 
-async def _standardize_if_needed(doc: dict | None, status: str, patch: dict) -> None:
-    """Для ошибочных статусов кладёт стандартизованный контейнер в patch."""
+async def _standardize_if_needed(doc: dict | None, status: str, patch: dict) -> bool:
+    """Для ошибочных статусов кладёт стандартизованный контейнер в patch.
+
+    Возвращает True, если контейнер изменился.
+    """
     if status not in STANDARDIZE_STATUSES:
-        return
+        return False
     container = (doc or {}).get("container") or {}
     if await _standardize_addresses(container):
         patch["container"] = container
+        return True
+    return False
 
 
 async def _mark_stuck(request_id: ObjectId, reason: str) -> None:
     """Терминальный STUCK: внешняя система заявку не завершит/не обработает."""
     doc = await get_db()["requests"].find_one({"_id": request_id})
-    patch = {
-        "status": ExtStatus.STUCK,
+    extra = {
         "last_error": reason,
         "locked_by": None,
         "locked_at": None,
     }
-    await _standardize_if_needed(doc, ExtStatus.STUCK, patch)
-    await extrepo.update_ext(request_id, patch)
+    container_changed = await _standardize_if_needed(doc, ExtStatus.STUCK, extra)
+    await set_status(request_id, ExtStatus.STUCK, actor="system", extra=extra)
+    if container_changed:
+        await audit_container(request_id, "system", (doc or {}).get("version", 0))
 
 
 async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) -> None:
@@ -156,8 +163,7 @@ async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) ->
     synced = list((doc or {}).get("synced_log_ids") or [])
     new_log_ids = await extrepo.write_ext_logs(request_id, http_logs, synced)
 
-    patch = {
-        "status": status_info["status"],
+    extra = {
         "creditrequest_id": status_info["creditrequest_id"],
         "peopleMainId": status_info["peopleMainId"],
         "last_error": status_info["last_error"],
@@ -165,13 +171,15 @@ async def _finalize(request_id: ObjectId, reg_id: int, http_logs: list[dict]) ->
         "locked_at": None,
     }
     if new_log_ids:
-        patch["synced_log_ids"] = synced + new_log_ids
+        extra["synced_log_ids"] = synced + new_log_ids
     if status_info["status"] in INTERMEDIATE_STATUSES:
-        patch["next_rescan_at"] = _now() + timedelta(
+        extra["next_rescan_at"] = _now() + timedelta(
             milliseconds=config.ext.rescan_interval_ms
         )
-    await _standardize_if_needed(doc, status_info["status"], patch)
-    await extrepo.update_ext(request_id, patch)
+    container_changed = await _standardize_if_needed(doc, status_info["status"], extra)
+    await set_status(request_id, status_info["status"], actor="system", extra=extra)
+    if container_changed:
+        await audit_container(request_id, "system", (doc or {}).get("version", 0))
 
 
 async def tick() -> bool:

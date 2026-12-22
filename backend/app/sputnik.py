@@ -16,6 +16,9 @@ LogSink = Callable[[dict[str, Any]], Awaitable[None] | None]
 
 
 def sanitize_headers(headers: dict[str, str]) -> dict[str, Any]:
+    # В режиме debug (LOG_LEVEL=debug) заголовки логируются целиком.
+    if config.log_level.strip().lower() == "debug":
+        return dict(headers)
     return {
         k: ("***" if k.lower() in SECRET_HEADERS else v) for k, v in headers.items()
     }

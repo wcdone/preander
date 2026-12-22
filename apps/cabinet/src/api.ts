@@ -1,5 +1,6 @@
 import { useAuthStore } from './auth';
 import type {
+  AuditResponse,
   Container,
   DadataCleanResponse,
   DadataSuggestResponse,
@@ -141,6 +142,10 @@ export const api = {
 
   getLogs(id: string): Promise<LogsResponse> {
     return request<LogsResponse>(`/requests/${encodeURIComponent(id)}/logs`);
+  },
+
+  getAudit(id: string): Promise<AuditResponse> {
+    return request<AuditResponse>(`/requests/${encodeURIComponent(id)}/audit`);
   },
 
   updateRequest(id: string, body: { version: number; container: Container }): Promise<UpdateContainerResponse> {

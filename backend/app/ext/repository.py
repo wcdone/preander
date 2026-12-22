@@ -11,8 +11,8 @@ from pymongo import ReturnDocument
 
 from ..config import config
 from ..db import get_db
-from ..repository import write_log
-from .statuses import INTERMEDIATE_STATUSES
+from ..repository import audit_created, write_log
+from .statuses import ExtStatus, INTERMEDIATE_STATUSES
 
 
 def _now() -> datetime:
@@ -113,6 +113,7 @@ async def claim_ext(reg_id: int, doc: dict, worker_id: str) -> ObjectId:
         upsert=True,
     )
     if result.upserted_id is not None:
+        await audit_created(result.upserted_id, ExtStatus.DRAFT)
         return result.upserted_id
     found = await col.find_one({"reg_id": reg_id}, {"_id": 1})
     if found is None:

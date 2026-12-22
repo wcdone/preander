@@ -11,7 +11,7 @@ from .config import config
 from .db import get_db
 from .gnivc import GnivcClient
 from .logger import logger
-from .repository import release_request, update_request, write_log
+from .repository import release_request, set_status, update_request, write_log
 from .sputnik import SputnikClient
 from .statuses import Status
 from .transforms import TransformContext, run_transforms
@@ -85,7 +85,7 @@ async def process_request(request_id: ObjectId) -> None:
 
     try:
         # ---- Этап 1: трансформация ----
-        await update_request(request_id, {"status": Status.TRANSFORMING})
+        await set_status(request_id, Status.TRANSFORMING)
 
         container: dict[str, Any] = doc.get("container") or {}
         transform_ok = False
@@ -94,8 +94,7 @@ async def process_request(request_id: ObjectId) -> None:
             container = res["container"]
             if res["ok"]:
                 transform_ok = True
-                await update_request(request_id, {
-                    "status": Status.SENDING,
+                await set_status(request_id, Status.SENDING, extra={
                     "container": container,
                     "transformation": res["steps"],
                 })
@@ -103,7 +102,7 @@ async def process_request(request_id: ObjectId) -> None:
             await update_request(request_id, {"transformation": res["steps"]})
 
         if not transform_ok:
-            await update_request(request_id, {"status": Status.TRANSFORM_ERROR})
+            await set_status(request_id, Status.TRANSFORM_ERROR)
             return
 
         # ---- Идемпотентность частичного успеха (ТЗ §4) ----
@@ -121,7 +120,7 @@ async def process_request(request_id: ObjectId) -> None:
 
         # ---- Этап 2: create ----
         create_body = build_create_body(container)
-        await update_request(request_id, {"status": Status.SENDING})
+        await set_status(request_id, Status.SENDING)
 
         create_response: dict[str, Any] | None = None
         for attempt in range(1, config.worker.send_max_attempts + 1):
@@ -142,13 +141,12 @@ async def process_request(request_id: ObjectId) -> None:
                 await asyncio.sleep(config.worker.retry_delay_ms / 1000)
 
         if create_response is None:
-            await update_request(request_id, {"status": Status.SPUTNIK_TRANSFER_ERROR})
+            await set_status(request_id, Status.SPUTNIK_TRANSFER_ERROR)
             return
 
         if _status_zero(create_response):
             duplicate = is_duplicate_error(create_response)
-            await update_request(request_id, {
-                "status": Status.SPUTNIK_DUPLICATE if duplicate else Status.SPUTNIK_VALIDATION_ERROR,
+            await set_status(request_id, Status.SPUTNIK_DUPLICATE if duplicate else Status.SPUTNIK_VALIDATION_ERROR, extra={
                 "creditrequest_id": None,
                 "peopleMainId": None,
                 "last_error": extract_errors(create_response),
@@ -156,8 +154,7 @@ async def process_request(request_id: ObjectId) -> None:
             return
 
         # status:1 — успех create.
-        await update_request(request_id, {
-            "status": Status.CREATED,
+        await set_status(request_id, Status.CREATED, extra={
             "creditrequest_id": create_response.get("id"),
             "peopleMainId": create_response.get("peopleMainId"),
             "last_error": None,
@@ -170,7 +167,7 @@ async def process_request(request_id: ObjectId) -> None:
         })
     except Exception as err:
         logger.error("process_request unexpected error", request_id=str(request_id), err=str(err))
-        await update_request(request_id, {"status": Status.PREPARE_ERROR})
+        await set_status(request_id, Status.PREPARE_ERROR)
     finally:
         await release_request(request_id)
 
@@ -200,12 +197,11 @@ async def do_dbrain(
             await asyncio.sleep(config.worker.retry_delay_ms / 1000)
 
     if response is None:
-        await update_request(request_id, {"status": Status.SPUTNIK_TRANSFER_ERROR})
+        await set_status(request_id, Status.SPUTNIK_TRANSFER_ERROR)
         return
     if response.get("status") == 0:
-        await update_request(request_id, {
-            "status": Status.SPUTNIK_VALIDATION_ERROR,
+        await set_status(request_id, Status.SPUTNIK_VALIDATION_ERROR, extra={
             "last_error": extract_errors(response),
         })
         return
-    await update_request(request_id, {"status": Status.ENRICHED, "last_error": None})
+    await set_status(request_id, Status.ENRICHED, extra={"last_error": None})

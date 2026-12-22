@@ -1,6 +1,7 @@
 """Юнит-тест идемпотентного claim (фейк коллекции, без реального Mongo)."""
 from bson import ObjectId
 
+import app.repository as core_repo
 from app.ext import repository as repo
 from app.ext.statuses import ExtStatus
 
@@ -25,6 +26,10 @@ class FakeCollection:
             return FakeResult(doc["_id"])
         return FakeResult(None)
 
+    async def insert_one(self, doc):
+        # audit_log / logs — не влияют на идемпотентность claim
+        return None
+
     async def find_one(self, filter, projection=None):
         reg_id = filter.get("reg_id")
         doc = self.docs.get(reg_id)
@@ -46,6 +51,8 @@ class FakeDb:
 async def test_claim_ext_idempotent(monkeypatch):
     db = FakeDb()
     monkeypatch.setattr(repo, "get_db", lambda: db)
+    # audit_created живёт в app.repository и использует свой get_db
+    monkeypatch.setattr(core_repo, "get_db", lambda: db)
 
     doc = {"container": {"reg_id": 1}, "status": ExtStatus.DRAFT}
 

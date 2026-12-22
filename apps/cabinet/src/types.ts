@@ -182,6 +182,23 @@ export interface LogItem {
   created_at: string;
 }
 
+/** Запись журнала действий. */
+export interface AuditItem {
+  _id: string;
+  request_id: string | null;
+  actor: string;
+  action: 'created' | 'status_changed' | 'container_updated';
+  from_status: string | null;
+  to_status: string | null;
+  version: number | null;
+  created_at: string;
+}
+
+/** Ответ GET /requests/:id/audit. */
+export interface AuditResponse {
+  items: AuditItem[];
+}
+
 /** Ответ GET /requests/:id/logs. */
 export interface LogsResponse {
   items: LogItem[];

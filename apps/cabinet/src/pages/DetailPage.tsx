@@ -6,6 +6,7 @@ import { formatDate, prettyJson } from '../format';
 import { statusClass } from '../status';
 import { isEditable, isErrorStatus, isResendable, isResettable } from '../types';
 import type { Container, LogItem } from '../types';
+import type { AuditItem } from '../types';
 import ContainerForm from './ContainerForm';
 import ThemeToggle from '../ThemeToggle';
 
@@ -26,6 +27,12 @@ export default function DetailPage() {
     enabled: !!id,
   });
 
+  const auditQuery = useQuery({
+    queryKey: ['audit', id],
+    queryFn: () => api.getAudit(id),
+    enabled: !!id,
+  });
+
   const [containerText, setContainerText] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -41,6 +48,8 @@ export default function DetailPage() {
 
   const [editingContainer, setEditingContainer] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
 
   const request = reqQuery.data;
 
@@ -163,6 +172,7 @@ export default function DetailPage() {
   const resendable = isResendable(request.status);
   const resettable = isResettable(request.status);
   const logs = logsQuery.data?.items ?? [];
+  const audit = auditQuery.data?.items ?? [];
   const transformation = request.transformation ?? [];
   const stepErrors = extractStepErrors(logs);
 
@@ -356,34 +366,88 @@ export default function DetailPage() {
       </div>
 
       <div className="panel">
-        <h2>Лог обмена</h2>
-        {logsQuery.isLoading ? (
-          <p className="muted">Загрузка…</p>
-        ) : logs.length === 0 ? (
-          <p className="muted">Записей нет</p>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Дата</th>
-                  <th>Система</th>
-                  <th>Шаг</th>
-                  <th>Направление</th>
-                  <th>Метод</th>
-                  <th>URL</th>
-                  <th>HTTP</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {logs.map((log) => (
-                  <LogRow key={log._id} log={log} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <button
+          type="button"
+          className="panel-toggle"
+          onClick={() => setLogsOpen((v) => !v)}
+        >
+          <span className="toggle-arrow">{logsOpen ? '▾' : '▸'}</span>
+          <h2>Лог обмена</h2>
+        </button>
+        {logsOpen &&
+          (logsQuery.isLoading ? (
+            <p className="muted">Загрузка…</p>
+          ) : logs.length === 0 ? (
+            <p className="muted">Записей нет</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Дата</th>
+                    <th>Система</th>
+                    <th>Шаг</th>
+                    <th>Направление</th>
+                    <th>Метод</th>
+                    <th>URL</th>
+                    <th>HTTP</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.map((log) => (
+                    <LogRow key={log._id} log={log} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+      </div>
+
+      <div className="panel">
+        <button
+          type="button"
+          className="panel-toggle"
+          onClick={() => setAuditOpen((v) => !v)}
+        >
+          <span className="toggle-arrow">{auditOpen ? '▾' : '▸'}</span>
+          <h2>Журнал действий</h2>
+        </button>
+        {auditOpen &&
+          (auditQuery.isLoading ? (
+            <p className="muted">Загрузка…</p>
+          ) : audit.length === 0 ? (
+            <p className="muted">Действий нет</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Время</th>
+                    <th>Кто</th>
+                    <th>Действие</th>
+                    <th>Переход</th>
+                    <th>Версия</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {audit.map((a: AuditItem) => (
+                    <tr key={a._id}>
+                      <td className="nowrap">{formatDate(a.created_at)}</td>
+                      <td className="mono">{a.actor}</td>
+                      <td>{actionLabel(a.action)}</td>
+                      <td className="mono">
+                        {a.from_status && a.to_status
+                          ? `${a.from_status} → ${a.to_status}`
+                          : '—'}
+                      </td>
+                      <td className="mono">{a.version ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
       </div>
     </div>
   );
@@ -414,6 +478,19 @@ function extractStepErrors(logs: LogItem[]): StepError[] {
     }
   }
   return Array.from(byStep.entries()).map(([step, v]) => ({ step, ...v }));
+}
+
+function actionLabel(action: string): string {
+  switch (action) {
+    case 'created':
+      return 'Создание';
+    case 'status_changed':
+      return 'Смена статуса';
+    case 'container_updated':
+      return 'Изменение контейнера';
+    default:
+      return action;
+  }
 }
 
 function LogRow({ log }: { log: LogItem }) {
