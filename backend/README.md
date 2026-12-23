@@ -36,23 +36,28 @@ app/
   config.py      # .env-параметры + вывод base_url по ENV
   logger.py      # логирование
   statuses.py    # статусная модель (паритет со status.ts)
-  models.py      # pydantic-схемы + validate_container
+  models.py      # pydantic-схемы + валидация входного контейнера
+  validation.py  # валидация тела create (main) по формату Спутника
   db.py          # Motor, connect/close, ensure_indexes (вкл. TTL)
   repository.py  # ingest/claim/release/update/versioned-update/write_log/cleanup
   sputnik.py     # httpx + Basic auth + логирование + sanitize заголовков
-  transforms.py  # реестр функций трансформации (noop + реестр)
+  gnivc.py       # клиент ГНИВЦ (ИНН); шаг getINN пока отключён в цепочке
+  dadata.py      # Дадата: suggest/clean + маппинг + валидация адресов
+  transforms.py  # реестр функций трансформации (validate_create_request + noop)
   pipeline.py    # build_create/build_dbrain/process_request
   metrics.py     # Prometheus-метрики
   api/main.py    # FastAPI: приём (/api/v1) + кабинет (/api/cabinet) + /metrics
   worker.py      # asyncio-цикл claim, параллельная обработка
+  ext/           # ext-воркер: импорт заявок из внешней MySQL (worker, container, statuses)
 scripts/
-  seed_user.py   # создание/обновление пользователя кабинета
-  cleanup.py     # очистка старых заявок
+  seed_user.py      # создание/обновление пользователя кабинета
+  cleanup.py        # очистка старых заявок
+  resend_stuck.py   # массовая повторная отправка зависших/ошибочных заявок
 prometheus/
   alerts.yml     # алерты (рост очереди, ошибки Спутника)
 tests/
 docker/
-  Dockerfile.api / Dockerfile.worker
+  Dockerfile.api / Dockerfile.worker / Dockerfile.extworker
 docker-compose.yml
 ```
 
