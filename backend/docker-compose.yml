@@ -12,7 +12,8 @@ services:
 
     env_file: .env
     ports:
-      - "3000:3000"
+      # Публикуем только на loopback — наружу (0.0.0.0) api не торчит.
+      - "127.0.0.1:3000:3000"
     networks:
       - preander-net
 
@@ -60,7 +61,8 @@ services:
         max-file: "3"
 
     ports:
-      - "${CABINET_PORT:-3001}:80"
+      # Публикуем только на loopback — наружу (0.0.0.0) кабинет не торчит.
+      - "127.0.0.1:${CABINET_PORT:-3001}:80"
     depends_on:
       - api
     networks:
