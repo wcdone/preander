@@ -184,14 +184,14 @@ export default function DetailPage() {
           <div className="subtitle mono">{request._id}</div>
         </div>
         <div className="topbar-actions">
-          <button className="btn" onClick={handleRefresh} disabled={refreshing}>
-            {refreshing ? 'Обновление…' : 'Обновить'}
-          </button>
           {resettable && (
             <button className="btn" onClick={handleReset} disabled={resetting}>
               {resetting ? 'Сброс…' : 'Сбросить'}
             </button>
           )}
+          <button className="btn" onClick={handleRefresh} disabled={refreshing}>
+            {refreshing ? 'Обновление…' : 'Обновить'}
+          </button>
           <ThemeToggle />
           <button className="btn" onClick={() => navigate(-1)}>
             ← Назад
